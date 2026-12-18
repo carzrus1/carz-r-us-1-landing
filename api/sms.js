@@ -47,6 +47,41 @@ function parseFallback(text) {
   return { year, model, part, side };
 }
 
+// Gemini parser: used when the fallback parser can't identify model+part.
+// Hard 10s timeout (Twilio waits ~15s); any failure returns null and the
+// fallback result stands. Key comes from Vercel env, never from git.
+async function parseGemini(text) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const prompt =
+    'Extract vehicle year, model, and auto part from this customer SMS ' +
+    'to a salvage yard. Expand slang (alt->Alternator, tranny->Transmission, ' +
+    '18->2018, f150->F-150). Reply with ONLY JSON: ' +
+    '{"is_part_inquiry": bool, "year": int|null, "model": str|null, "part": str|null}\n' +
+    `Customer message: ${text}`;
+  try {
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+        }),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const parsed = JSON.parse(data.candidates[0].content.parts[0].text);
+    if (!parsed.is_part_inquiry) return null;
+    return { year: parsed.year || null, model: parsed.model || null, part: parsed.part || null, side: null };
+  } catch {
+    return null;
+  }
+}
+
 async function searchInventory({ year, model, part }) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -79,7 +114,13 @@ export default async function handler(req, res) {
 
   if (!text) return res.status(200).send(twiml(`${SHOP}: Text us a year, model and part, like "2018 Civic alternator", and we'll check stock.`));
 
-  const parsed = parseFallback(text);
+  let parsed = parseFallback(text);
+  if (!parsed.part || !parsed.model) {
+    const gemini = await parseGemini(text);
+    if (gemini && gemini.part && gemini.model) {
+      parsed = { ...gemini, side: parsed.side, year: gemini.year || parsed.year };
+    }
+  }
   if (!parsed.part || !parsed.model) {
     return res.status(200).send(twiml(`${SHOP}: I can check parts for you. Text the year, model and part, like "2015 F-150 front bumper". Or call us at 309-392-2000 (Mon-Fri 9-5).`));
   }
