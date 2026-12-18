@@ -29,7 +29,31 @@ function parseFallback(text) {
     bumper: 'Bumper', 'front bumper': 'Front Bumper', 'rear bumper': 'Rear Bumper',
     headlight: 'Headlight', taillight: 'Tail Light', 'tail light': 'Tail Light',
     door: 'Door', mirror: 'Door Mirror', hood: 'Hood', fender: 'Fender',
-    engine: 'Engine', motor: 'Engine', transmission: 'Transmission', trans: 'Transmission',
+    engine: 'Engine', motor: 'Engine', transmission: 'Transmission', trans: 'Transmission', tranny: 'Transmission',
+    'transfer case': 'Transfer Case', differential: 'Differential', 'rear end': 'Differential',
+    'drive shaft': 'Drive Shaft', driveshaft: 'Drive Shaft', 'cv axle': 'Axle',
+    'control arm': 'Control Arm', strut: 'Strut', shock: 'Shock Absorber',
+    'leaf spring': 'Leaf Spring', 'coil spring': 'Coil Spring', 'sway bar': 'Sway Bar',
+    'steering rack': 'Steering Rack', 'rack and pinion': 'Steering Rack',
+    'master cylinder': 'Master Cylinder', 'brake booster': 'Brake Booster',
+    'abs pump': 'ABS Pump', 'throttle body': 'Throttle Body',
+    'intake manifold': 'Intake Manifold', 'exhaust manifold': 'Exhaust Manifold',
+    'fuel tank': 'Fuel Tank', 'gas tank': 'Fuel Tank', 'fuel rail': 'Fuel Rail',
+    'ignition coil': 'Ignition Coil', 'coil pack': 'Ignition Coil',
+    ecm: 'Engine Computer', ecu: 'Engine Computer', pcm: 'Engine Computer',
+    'air bag': 'Air Bag', airbag: 'Air Bag', 'steering wheel': 'Steering Wheel',
+    'dashboard': 'Dash Panel', dash: 'Dash Panel', 'center console': 'Console',
+    'door panel': 'Door Panel', 'window motor': 'Window Motor', regulator: 'Window Regulator',
+    'wiper motor': 'Wiper Motor', 'blower motor': 'Blower Motor',
+    'heater core': 'Heater Core', condenser: 'AC Condenser', evaporator: 'AC Evaporator',
+    'oil pan': 'Oil Pan', 'valve cover': 'Valve Cover', 'timing cover': 'Timing Cover',
+    'harmonic balancer': 'Harmonic Balancer', flywheel: 'Flywheel', 'flex plate': 'Flex Plate',
+    'torque converter': 'Torque Converter', 'drive axle': 'Axle',
+    'spindle': 'Spindle', 'knuckle': 'Steering Knuckle', 'hub': 'Hub',
+    'quarter panel': 'Quarter Panel', 'rocker panel': 'Rocker Panel',
+    'trunk lid': 'Trunk Lid', 'deck lid': 'Trunk Lid', 'liftgate': 'Liftgate', 'hatch': 'Liftgate',
+    'running board': 'Running Board', 'bed liner': 'Bed Liner', 'truck bed': 'Truck Bed',
+    'tow hitch': 'Trailer Hitch', 'trailer hitch': 'Trailer Hitch',
     radiator: 'Radiator', wheel: 'Wheel', tire: 'Tire', seat: 'Seat',
     windshield: 'Windshield', tailgate: 'Tailgate', grille: 'Grille',
     compressor: 'AC Compressor', 'ac compressor': 'AC Compressor',
@@ -95,10 +119,16 @@ async function searchInventory({ year, model, part }) {
   });
   if (model) params.set('model', `ilike.*${model}*`);
   if (year) params.set('year', `eq.${year}`);
-  const res = await fetch(`${url}/rest/v1/parts_inventory?${params}`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
-  });
-  if (!res.ok) return null;
+  // New-style Supabase secret keys (sb_secret_...) go in the apikey header
+  // only; sending one as a Bearer token fails JWT validation. Legacy
+  // service-role JWTs (eyJ...) are sent both ways.
+  const headers = { apikey: key };
+  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  const res = await fetch(`${url}/rest/v1/parts_inventory?${params}`, { headers });
+  if (!res.ok) {
+    console.error('Supabase inventory search failed:', res.status);
+    return null;
+  }
   return res.json();
 }
 
