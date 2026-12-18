@@ -130,7 +130,15 @@ async function searchInventory({ year, model, part }) {
     console.error('Supabase inventory search failed:', res.status, detail);
     return null;
   }
-  return res.json();
+  const rows = await res.json();
+  // The inventory snapshot contains duplicate rows; quote each once.
+  const seen = new Set();
+  return rows.filter(r => {
+    const k = [r.stock_number, r.year, r.model, r.part_name, r.price].join('|');
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 export default async function handler(req, res) {
