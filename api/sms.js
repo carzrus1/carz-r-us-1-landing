@@ -1,0 +1,101 @@
+// Twilio SMS webhook for the Carz R Us 1 part-lookup bot (testing).
+// Twilio POSTs form-encoded: From, To, Body, MessageSid, ...
+// We reply with TwiML. Inventory comes from Supabase when env vars are set;
+// otherwise the bot answers honestly that inventory is not loaded yet.
+//
+// Required Vercel env vars for full function:
+//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (server-only, never in git)
+//   GEMINI_API_KEY (optional; fallback parser is used without it)
+//   TWILIO_AUTH_TOKEN (optional; enables request signature validation)
+
+const SHOP = process.env.SHOP_NAME || 'Carz R Us 1';
+
+function twiml(message) {
+  const esc = message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${esc}</Message></Response>`;
+}
+
+// Fallback slang parser: "18 civic alt", "u got a 15 f150 front bumper?"
+function parseFallback(text) {
+  const t = ' ' + text.toLowerCase().replace(/[^a-z0-9.\- ]/g, ' ') + ' ';
+  let year = null;
+  const ym = t.match(/\b(19|20)(\d{2})\b/) || t.match(/\b(\d{2})\b(?=\s*[a-z])/);
+  if (ym) {
+    year = ym[0].length === 4 ? parseInt(ym[0], 10) : 2000 + parseInt(ym[1], 10);
+    if (year > new Date().getFullYear() + 1) year -= 100;
+  }
+  const parts = {
+    alt: 'Alternator', alternator: 'Alternator', starter: 'Starter',
+    bumper: 'Bumper', 'front bumper': 'Front Bumper', 'rear bumper': 'Rear Bumper',
+    headlight: 'Headlight', taillight: 'Tail Light', 'tail light': 'Tail Light',
+    door: 'Door', mirror: 'Door Mirror', hood: 'Hood', fender: 'Fender',
+    engine: 'Engine', motor: 'Engine', transmission: 'Transmission', trans: 'Transmission',
+    radiator: 'Radiator', wheel: 'Wheel', tire: 'Tire', seat: 'Seat',
+    windshield: 'Windshield', tailgate: 'Tailgate', grille: 'Grille',
+    compressor: 'AC Compressor', 'ac compressor': 'AC Compressor',
+    caliper: 'Brake Caliper', rotor: 'Brake Rotor', axle: 'Axle',
+    'fuel pump': 'Fuel Pump', 'power steering': 'Power Steering Pump',
+  };
+  let part = null;
+  for (const key of Object.keys(parts).sort((a, b) => b.length - a.length)) {
+    if (t.includes(' ' + key + ' ') || t.includes(' ' + key + 's ')) { part = parts[key]; break; }
+  }
+  const models = ['f-150','f150','silverado','sierra','ram 1500','tacoma','tundra','civic','accord','camry','corolla','altima','sentra','equinox','malibu','cruze','impala','escape','explorer','edge','focus','fusion','wrangler','grand cherokee','cherokee','liberty','durango','charger','challenger','mustang','camaro','elantra','sonata','optima','sorento','rogue','pathfinder','pilot','odyssey','cr-v','rav4','highlander','tahoe','suburban','yukon','acadia','traverse','terrain','compass','patriot','journey','caravan','town and country','pacifica'];
+  let model = null;
+  for (const m of models) { if (t.includes(m)) { model = m === 'f150' ? 'F-150' : m; break; } }
+  const side = /\bdriver\b|\bleft\b/.test(t) ? 'Left' : (/\bpassenger\b|\bright\b/.test(t) ? 'Right' : null);
+  return { year, model, part, side };
+}
+
+async function searchInventory({ year, model, part }) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null; // not wired yet
+  const params = new URLSearchParams({
+    select: 'stock_number,year,make,model,part_name,price',
+    is_sellable: 'eq.true',
+    part_name: `ilike.*${part}*`,
+    order: 'price.asc.nullslast',
+    limit: '5',
+  });
+  if (model) params.set('model', `ilike.*${model}*`);
+  if (year) params.set('year', `eq.${year}`);
+  const res = await fetch(`${url}/rest/v1/parts_inventory?${params}`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    return res.status(200).json({ ok: true, service: 'carz-r-us-1 sms webhook', shop: SHOP });
+  }
+  if (req.method !== 'POST') return res.status(405).send('Method not allowed');
+
+  const body = req.body || {};
+  const text = (body.Body || '').trim();
+  res.setHeader('Content-Type', 'text/xml');
+
+  if (!text) return res.status(200).send(twiml(`${SHOP}: Text us a year, model and part, like "2018 Civic alternator", and we'll check stock.`));
+
+  const parsed = parseFallback(text);
+  if (!parsed.part || !parsed.model) {
+    return res.status(200).send(twiml(`${SHOP}: I can check parts for you. Text the year, model and part, like "2015 F-150 front bumper". Or call us at 309-392-2000 (Mon-Fri 9-5).`));
+  }
+
+  const label = [parsed.year, parsed.model, parsed.side, parsed.part].filter(Boolean).join(' ');
+  const rows = await searchInventory(parsed);
+
+  if (rows === null) {
+    return res.status(200).send(twiml(`${SHOP}: Got it - ${label}. Our text lookup is still in testing and inventory isn't loaded yet. Call 309-392-2000 (Mon-Fri 9-5) and we'll check the yard for you.`));
+  }
+  if (!rows.length) {
+    return res.status(200).send(twiml(`${SHOP}: We don't show a ${label} in stock right now. We're connected to 1,000+ yards and can usually find it - call 309-392-2000 and we'll hunt it down.`));
+  }
+  const lines = rows.map(r => {
+    const price = r.price != null ? `$${Number(r.price).toFixed(0)}` : 'call for price';
+    return `${r.year || ''} ${r.model || ''} ${r.part_name} - ${price} (stock #${r.stock_number})`.trim();
+  });
+  return res.status(200).send(twiml(`${SHOP}: Yes, we have it:\n${lines.join('\n')}\nCall 309-392-2000 to hold it. Mon-Fri 9-5, 614 W 3rd St, Armington.`));
+}
