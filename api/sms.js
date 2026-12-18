@@ -126,7 +126,8 @@ async function searchInventory({ year, model, part }) {
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
   const res = await fetch(`${url}/rest/v1/parts_inventory?${params}`, { headers });
   if (!res.ok) {
-    console.error('Supabase inventory search failed:', res.status);
+    const detail = (await res.text()).slice(0, 300);
+    console.error('Supabase inventory search failed:', res.status, detail);
     return null;
   }
   return res.json();
