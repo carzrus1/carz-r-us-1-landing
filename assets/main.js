@@ -74,7 +74,7 @@ async function loadVehicles() {
       meta.textContent = [
         v.mileage != null ? Number(v.mileage).toLocaleString('en-US') + ' miles' : null,
         placeNames[v.location] || null,
-        v.stock_number ? 'Stock #' + v.stock_number : null,
+        v.stock_number && !String(v.stock_number).startsWith('WP-') ? 'Stock #' + v.stock_number : null,
       ].filter(Boolean).join(' · ');
       body.appendChild(meta);
       if (v.description) {
