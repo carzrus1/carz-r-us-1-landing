@@ -32,7 +32,7 @@ function textVal(v) {
   return String(v).trim();
 }
 function toVehicle(car, seen) {
-  let stock = textVal(attr(car, 'Stock')?.value) || textVal(attr(car, 'Stock')?.displayValue) || `WP-${car.id}`;
+  let stock = textVal(attr(car, 'Stock #')?.value) || textVal(attr(car, 'Stock #')?.displayValue) || `WP-${car.id}`;
   if (seen.has(stock)) stock = `${stock}-${car.id}`;
   seen.add(stock);
   const located = (taxName(car, 'Located at') || '').toLowerCase();
