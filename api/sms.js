@@ -57,8 +57,20 @@ function parseFallback(text) {
     radiator: 'Radiator', wheel: 'Wheel', tire: 'Tire', seat: 'Seat',
     windshield: 'Windshield', tailgate: 'Tailgate', grille: 'Grille',
     compressor: 'AC Compressor', 'ac compressor': 'AC Compressor',
-    caliper: 'Brake Caliper', rotor: 'Brake Rotor', axle: 'Axle',
-    'fuel pump': 'Fuel Pump', 'power steering': 'Power Steering Pump',
+    caliper: 'Brake Caliper', 'caliper bracket': 'Caliper Bracket',
+    rotor: 'Brake Rotor', axle: 'Axle',
+    'fuel pump': 'Fuel Pump', 'power steering': 'Steering Gear',
+    radio: 'Radio', 'seat belt': 'Seat Belt',
+    'steering column': 'Steering Column',
+    'ac control': 'Heater/AC Control', 'heater control': 'Heater/AC Control',
+    'climate control': 'Heater/AC Control',
+    'rear glass': 'Rear Glass', 'back glass': 'Rear Glass', 'rear window': 'Rear Glass',
+    'mass air flow': 'Air Flow Meter', maf: 'Air Flow Meter',
+    'air flow meter': 'Air Flow Meter',
+    'quarter window': 'Quarter Window', 'rear view mirror': 'Rear View Mirror',
+    'air cleaner': 'Air Cleaner', 'air box': 'Air Cleaner',
+    'cooling fan': 'Cooling Fan', 'radiator fan': 'Cooling Fan',
+    'door window': 'Door Window', window: 'Door Window',
   };
   let part = null;
   for (const key of Object.keys(parts).sort((a, b) => b.length - a.length)) {
@@ -106,17 +118,48 @@ async function parseGemini(text) {
   }
 }
 
+// Exact inventory part_name values for each customer part word.
+// Substring search quoted the wrong part: "door" matched Door Mirror /
+// Door Window (cheapest first), "engine" matched Engine Block / Engine
+// Computer, "seat" matched Front Seat Belt, "wheel" matched Flywheel.
+// It also missed stocked parts whose inventory name differs from the
+// customer word: Steering Gear (173 rows), Evaporator, Radio,
+// Caliper Bracket (188 rows), Heater/AC Control, Steering Column.
+const PART_SEARCH = {
+  Door: ['Front Door', 'Rear Door', 'Side Door'],
+  Engine: ['Engine'],
+  Seat: ['Front Seat', 'Rear Seat'],
+  'Seat Belt': ['Front Seat Belt'],
+  Wheel: ['Wheel'],
+  Bumper: ['Front Bumper', 'Rear Bumper'],
+  Grille: ['Grille', 'Front Grille'],
+  Axle: ['Axle', 'Rear Axle'],
+  Hub: ['Wheel Hub'],
+  'Window Motor': ['Door Window Motor'],
+  'Door Window': ['Front Door Window', 'Rear Door Window'],
+  'Brake Booster': ['Power Brake Booster'],
+  'AC Condenser': ['Condenser', 'AC Condenser'],
+  'AC Evaporator': ['Evaporator', 'AC Evaporator'],
+  'Steering Rack': ['Steering Gear'],
+  'Power Steering Pump': ['Steering Gear'],
+};
+
 async function searchInventory({ year, model, part }) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null; // not wired yet
+  const names = PART_SEARCH[part];
   const params = new URLSearchParams({
     select: 'stock_number,year,make,model,part_name,price',
     is_sellable: 'eq.true',
-    part_name: `ilike.*${part}*`,
     order: 'price.asc.nullslast',
     limit: '5',
   });
+  if (names) {
+    params.set('part_name', `in.(${names.map(n => `"${n}"`).join(',')})`);
+  } else {
+    params.set('part_name', `ilike.*${part}*`);
+  }
   if (model) params.set('model', `ilike.*${model}*`);
   if (year) params.set('year', `eq.${year}`);
   // New-style Supabase secret keys (sb_secret_...) go in the apikey header
@@ -177,5 +220,11 @@ export default async function handler(req, res) {
     const price = r.price != null ? `$${Number(r.price).toFixed(0)}` : 'call for price';
     return `${r.year || ''} ${r.model || ''} ${r.part_name} - ${price} (stock #${r.stock_number})`.trim();
   });
-  return res.status(200).send(twiml(`${SHOP}: Yes, we have it:\n${lines.join('\n')}\nCall 309-392-2000 to hold it. Mon-Fri 9-5, 614 W 3rd St, Armington.`));
+  // The Checkmate export has no left/right field, so a side-specific
+  // request is matched on part/model/year only. Say so instead of
+  // implying the side was confirmed.
+  const sideNote = parsed.side
+    ? `\nNote: our system doesn't show left vs right, so call to confirm the ${parsed.side.toLowerCase()} side before you come out.`
+    : '';
+  return res.status(200).send(twiml(`${SHOP}: Yes, we have it:\n${lines.join('\n')}${sideNote}\nCall 309-392-2000 to hold it. Mon-Fri 9-5, 614 W 3rd St, Armington.`));
 }
