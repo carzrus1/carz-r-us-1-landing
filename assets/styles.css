@@ -158,3 +158,6 @@
   .member{background:var(--card,#f6f7f9);border:1px solid var(--line);border-radius:10px;padding:18px}
   .vehicle.sold img{filter:grayscale(60%)}
   .contact-form label{display:grid;gap:6px;font-size:.92rem;color:var(--muted)}
+  .post{border-bottom:1px solid var(--line);padding:22px 0}
+  .post h3{margin:0 0 4px}
+  .post .meta{color:var(--muted);margin:0 0 10px}
