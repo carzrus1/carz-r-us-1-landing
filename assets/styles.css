@@ -149,3 +149,10 @@
   .contact-form textarea{grid-column:1/-1}
   .contact-form button{justify-self:start}
   .contact-status{color:var(--muted);align-self:center}
+  .quote{font-size:1.25rem;font-style:italic;border-left:4px solid var(--accent,#c0392b);margin:28px 0;padding:6px 0 6px 18px;color:var(--ink)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:28px 0}
+  .stats div{background:var(--card,#f6f7f9);border:1px solid var(--line);border-radius:10px;padding:18px;text-align:center}
+  .stats strong{display:block;font-size:1.9rem}
+  .stats span{color:var(--muted)}
+  .team{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .member{background:var(--card,#f6f7f9);border:1px solid var(--line);border-radius:10px;padding:18px}

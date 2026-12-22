@@ -22,7 +22,7 @@ export default async function handler(req, res) {
   const r = await fetch(`${url}/rest/v1/leads`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ name, phone, email: email || null, message, source: b.source === 'contact' ? 'contact' : 'parts-order' }),
+    body: JSON.stringify({ name, phone, email: email || null, message, source: ['contact','careers'].includes(b.source) ? b.source : 'parts-order' }),
   });
   if (!r.ok) {
     console.error('Lead insert failed:', r.status, (await r.text()).slice(0, 300));
