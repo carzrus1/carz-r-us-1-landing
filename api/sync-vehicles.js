@@ -26,8 +26,13 @@ function stripHtml(html) {
     .replace(/\s+/g, ' ').trim().slice(0, 600);
 }
 
+function textVal(v) {
+  if (v == null) return '';
+  if (typeof v === 'object') v = Object.values(v).find(x => typeof x === 'string' && x.trim()) || '';
+  return String(v).trim();
+}
 function toVehicle(car, seen) {
-  let stock = (attr(car, 'Stock')?.value || '').toString().trim() || `WP-${car.id}`;
+  let stock = textVal(attr(car, 'Stock')?.value) || textVal(attr(car, 'Stock')?.displayValue) || `WP-${car.id}`;
   if (seen.has(stock)) stock = `${stock}-${car.id}`;
   seen.add(stock);
   const located = (taxName(car, 'Located at') || '').toLowerCase();
@@ -38,7 +43,7 @@ function toVehicle(car, seen) {
     year: num(attr(car, 'Year')?.value),
     make: taxName(car, 'Make'),
     model: taxName(car, 'Model'),
-    trim: (attr(car, 'Trim')?.value || '').toString().trim() || null,
+    trim: textVal(attr(car, 'Trim')?.value) || null,
     price: num(attr(car, 'Price')?.value),
     mileage: num(attr(car, 'Mileage')?.value),
     location: located.includes('heyworth') ? 'heyworth' : 'armington',
