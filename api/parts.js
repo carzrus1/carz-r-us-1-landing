@@ -41,7 +41,20 @@ export default async function handler(req, res) {
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
-    }).slice(0, 40);
+    });
+    // Rank exact part matches first ("door" -> Door, not Door Mirror).
+    const score = p => {
+      const name = (p.part_name || '').toLowerCase();
+      let sc = 0;
+      for (const w of words) {
+        if (name === w) sc += 10;
+        else if (name.split(/[^a-z0-9]+/).includes(w)) sc += 4;
+        if ((p.model || '').toLowerCase().includes(w)) sc += 2;
+      }
+      return sc;
+    };
+    parts.sort((a, b) => score(b) - score(a));
+    parts.splice(40);
     res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
     return res.status(200).json({ parts, count: parts.length });
   } catch (err) {
