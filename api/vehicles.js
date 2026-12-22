@@ -16,6 +16,7 @@ export default async function handler(req, res) {
     order: 'created_at.desc',
     limit: stock ? '1' : '200',
     ...(stock ? { stock_number: `eq.${stock}` } : {}),
+    ...(req.query && req.query.sold ? { stock_number: 'not.like.WP-*' } : {}),
   });
   // New-style Supabase secret keys (sb_secret_...) go in the apikey header
   // only; legacy service-role JWTs (eyJ...) are sent both ways.
