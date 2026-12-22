@@ -143,3 +143,9 @@
   .order-box textarea{grid-column:1/-1}
   .order-box button{justify-self:start}
   .honeypot{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+  /* contact form */
+  .contact-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:860px}
+  .contact-form input,.contact-form select,.contact-form textarea{font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);width:100%}
+  .contact-form textarea{grid-column:1/-1}
+  .contact-form button{justify-self:start}
+  .contact-status{color:var(--muted);align-self:center}

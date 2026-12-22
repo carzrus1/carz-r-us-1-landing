@@ -183,3 +183,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+
+// Contact form
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('contactForm');
+  if (!form) return;
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const status = document.getElementById('contactStatus');
+    status.textContent = 'Sending…';
+    const body = Object.fromEntries(new FormData(form).entries());
+    body.message = `[${body.topic || 'General'}] ${body.message}`;
+    body.source = 'contact';
+    try {
+      const res = await fetch('/api/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'failed');
+      status.textContent = 'Message sent — we\'ll get back to you. Need us sooner? Call 309-392-2000.';
+      form.reset();
+    } catch (err) {
+      status.textContent = err.message || 'Could not send — please call 309-392-2000.';
+    }
+  });
+});
