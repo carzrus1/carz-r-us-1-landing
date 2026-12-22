@@ -84,7 +84,8 @@ function parseFallback(text) {
 }
 
 // Gemini parser: used when the fallback parser can't identify model+part.
-// Hard 10s timeout (Twilio waits ~15s); any failure returns null and the
+// Hard 4s timeout (Twilio waits ~15s; free-tier Gemini usually needs
+// far longer, so don't burn the reply window waiting on it). Any failure
 // fallback result stands. Key comes from Vercel env, never from git.
 async function parseGemini(text) {
   const key = process.env.GEMINI_API_KEY;
@@ -105,7 +106,7 @@ async function parseGemini(text) {
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
         }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(4000),
       }
     );
     if (!res.ok) return null;
