@@ -48,6 +48,7 @@ export default async function handler(req, res) {
       let sc = 0;
       for (const w of words) {
         if (name === w) sc += 10;
+        else if (name.split(/[^a-z0-9]+/).pop() === w) sc += 8;
         else if (name.split(/[^a-z0-9]+/).includes(w)) sc += 4;
         if ((p.model || '').toLowerCase().includes(w)) sc += 2;
       }
