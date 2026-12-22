@@ -10,8 +10,8 @@
 <meta name="theme-color" content="#1f2733">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <meta name="description" content="Carz R Us 1: quality used cars, trucks, SUVs and vans below wholesale prices, plus new and used auto parts for less. Two Illinois locations — Armington (salvage yard) and Heyworth. Call 309-392-2000.">
-<link rel="stylesheet" href="/assets/styles.css?v=7">
-<script src="/assets/main.js?v=7" defer></script>
+<link rel="stylesheet" href="/assets/styles.css?v=8">
+<script src="/assets/main.js?v=8" defer></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"AutoPartsStore","name":"Carz R Us 1","slogan":"Used cars and parts below wholesale","foundingDate":"1997","email":"care@carzrus1.com","telephone":"+1-309-392-2000","address":{"@type":"PostalAddress","streetAddress":"614 W 3rd Street","addressLocality":"Armington","addressRegion":"IL","postalCode":"61721","addressCountry":"US"},"openingHours":"Mo-Fr 09:00-17:00","department":{"@type":"AutoDealer","name":"Carz R Us 1 Heyworth","telephone":"+1-309-557-0220","address":{"@type":"PostalAddress","streetAddress":"1281 W Cleveland Street","addressLocality":"Heyworth","addressRegion":"IL","postalCode":"61745","addressCountry":"US"},"openingHours":["Mo-Fr 09:00-17:00","Sa 09:00-14:00"]}}
 </script>
@@ -70,6 +70,18 @@
         <option value="">Both locations</option>
         <option value="armington">Armington</option>
         <option value="heyworth">Heyworth</option>
+      </select>
+      <select id="vehicleMake" aria-label="Make"><option value="">All makes</option></select>
+      <select id="vehicleBody" aria-label="Body type"><option value="">All types</option></select>
+      <select id="vehicleFuel" aria-label="Fuel"><option value="">Any fuel</option></select>
+      <select id="vehicleTrans" aria-label="Transmission"><option value="">Any transmission</option></select>
+      <select id="vehicleDrive" aria-label="Drivetrain"><option value="">Any drivetrain</option></select>
+      <select id="vehicleMaxPrice" aria-label="Max price">
+        <option value="">Any price</option><option value="3000">Under $3,000</option><option value="5000">Under $5,000</option>
+        <option value="7500">Under $7,500</option><option value="10000">Under $10,000</option><option value="15000">Under $15,000</option>
+      </select>
+      <select id="vehicleMaxMiles" aria-label="Max miles">
+        <option value="">Any miles</option><option value="100000">Under 100k mi</option><option value="150000">Under 150k mi</option><option value="200000">Under 200k mi</option>
       </select>
       <select id="vehicleSort" aria-label="Sort vehicles">
         <option value="newest">Newest first</option>

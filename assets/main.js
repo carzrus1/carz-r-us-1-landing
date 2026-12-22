@@ -10,6 +10,15 @@ async function loadVehicles() {
   const searchEl = document.getElementById('vehicleSearch');
   const locEl = document.getElementById('vehicleLocation');
   const sortEl = document.getElementById('vehicleSort');
+  const filterEls = {
+    make: document.getElementById('vehicleMake'),
+    body_type: document.getElementById('vehicleBody'),
+    fuel_type: document.getElementById('vehicleFuel'),
+    transmission: document.getElementById('vehicleTrans'),
+    drive_type: document.getElementById('vehicleDrive'),
+  };
+  const maxPriceEl = document.getElementById('vehicleMaxPrice');
+  const maxMilesEl = document.getElementById('vehicleMaxMiles');
   let vehicles = [];
 
   const phones = { armington: '309-392-2000', heyworth: '309-557-0220' };
@@ -21,6 +30,11 @@ async function loadVehicles() {
     const loc = locEl.value;
     let list = vehicles.filter(v => {
       if (loc && v.location !== loc) return false;
+      for (const [field, el] of Object.entries(filterEls)) {
+        if (el && el.value && String(v[field] || '') !== el.value) return false;
+      }
+      if (maxPriceEl && maxPriceEl.value && !(v.price != null && v.price <= Number(maxPriceEl.value))) return false;
+      if (maxMilesEl && maxMilesEl.value && !(v.mileage != null && v.mileage <= Number(maxMilesEl.value))) return false;
       if (!q) return true;
       const hay = [v.year, v.make, v.model, v.trim, v.stock_number, v.description]
         .filter(Boolean).join(' ').toLowerCase();
@@ -110,7 +124,17 @@ async function loadVehicles() {
   } catch {
     vehicles = [];
   }
-  for (const el of [searchEl, locEl, sortEl]) el.addEventListener('input', render);
+  for (const [field, el] of Object.entries(filterEls)) {
+    if (!el) continue;
+    const values = [...new Set(vehicles.map(v => v[field]).filter(Boolean))].sort();
+    for (const val of values) {
+      const opt = document.createElement('option');
+      opt.value = val; opt.textContent = val;
+      el.appendChild(opt);
+    }
+  }
+  for (const el of [searchEl, locEl, sortEl, maxPriceEl, maxMilesEl, ...Object.values(filterEls)])
+    if (el) el.addEventListener('input', render);
   render();
 }
 

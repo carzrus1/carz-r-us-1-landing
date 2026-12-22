@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sold Cars | Carz R Us 1</title><meta name="description" content="Recently sold vehicles at Carz R Us 1, Armington and Heyworth, IL.">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/styles.css?v=8"></head><body>
+<div class="topbar"><div class="wrap"><div>Armington salvage yard: <a href="tel:+13093922000">309-392-2000</a></div>
+<div>Heyworth lot: <a href="tel:+13095570220">309-557-0220</a> &nbsp;·&nbsp; <a href="mailto:care@carzrus1.com">care@carzrus1.com</a></div></div></div>
+<header><div class="wrap"><a class="logo" href="/">Carz <span>R</span> Us 1<small>Used Cars · Parts · Repairs</small></a>
+<nav><a href="/#cars">Cars for Sale</a><a href="/sold">Sold</a><a href="/#parts">Parts</a><a href="/about">About</a><a href="/careers">Careers</a><a href="/#faq">FAQ</a><a href="/#contact">Contact</a></nav>
+<a class="btn" href="tel:+13093922000">Call 309-392-2000</a></div></header>
+
+<section><div class="wrap">
+<h2>Recently <span>sold</span></h2>
+<p class="sub">These found new homes. Looking for something similar? <a href="/#cars">Browse what's for sale now</a> or call 309-392-2000 — inventory changes frequently.</p>
+<p class="inv-count" id="soldCount"></p>
+<div class="vehicle-grid" id="soldGrid"></div>
+</div></section>
+<script>
+(async () => {
+  const grid = document.getElementById('soldGrid');
+  const money = n => '$' + Number(n).toLocaleString('en-US', {maximumFractionDigits:0});
+  try {
+    const data = await (await fetch('/api/vehicles?sold=1')).json();
+    const list = data.vehicles || [];
+    document.getElementById('soldCount').textContent = list.length ? list.length + ' sold vehicles' : '';
+    if (!list.length) { grid.innerHTML = '<div class="inv-empty">No sold listings to show yet — check back soon, or browse <a href="/#cars">cars for sale</a>.</div>'; return; }
+    for (const v of list) {
+      const card = document.createElement('article'); card.className = 'vehicle sold';
+      const photo = Array.isArray(v.photo_urls) && v.photo_urls[0];
+      if (photo) { const img = document.createElement('img'); img.src = photo; img.loading='lazy';
+        img.alt = [v.year,v.make,v.model].filter(Boolean).join(' '); card.appendChild(img); }
+      const body = document.createElement('div'); body.className='body';
+      const h = document.createElement('h3'); h.textContent = [v.year,v.make,v.model,v.trim].filter(Boolean).join(' ') || 'Vehicle';
+      const price = document.createElement('div'); price.className='price';
+      price.textContent = (v.price != null ? money(v.price) : '') + ' · SOLD';
+      const meta = document.createElement('div'); meta.className='meta';
+      meta.textContent = [v.mileage != null ? Number(v.mileage).toLocaleString('en-US')+' miles' : null,
+        v.location === 'heyworth' ? 'Heyworth' : v.location === 'armington' ? 'Armington' : null].filter(Boolean).join(' · ');
+      body.append(h, price, meta); card.appendChild(body); grid.appendChild(card);
+    }
+  } catch { grid.innerHTML = '<div class="inv-empty">Could not load sold cars — call 309-392-2000.</div>'; }
+})();
+</script>
+<footer><div class="wrap"><div class="cols">
+<div><h4>Carz R Us 1</h4><p>Used cars &amp; parts below wholesale.<br>Family owned since 1997.</p></div>
+<div><h4>Armington (Parts)</h4><p>614 W 3rd St, Armington, IL 61721<br><a href="tel:+13093922000">309-392-2000</a><br>Mon–Fri 9–5</p></div>
+<div><h4>Heyworth (Cars)</h4><p>1281 W Cleveland St, Heyworth, IL 61745<br><a href="tel:+13095570220">309-557-0220</a><br>Mon–Fri 9–5 · Sat 9–2</p></div>
+<div><h4>More</h4><p><a href="/loan-calculator">Loan Calculator</a><br><a href="/privacy">Privacy Policy</a><br><a href="mailto:care@carzrus1.com">care@carzrus1.com</a></p></div></div>
+<p class="legal">© 2026 Carz R Us 1. All rights reserved.</p></div></footer></body></html>
