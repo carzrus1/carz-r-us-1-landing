@@ -49,11 +49,14 @@ async function loadVehicles() {
       card.className = 'vehicle';
       const photo = Array.isArray(v.photo_urls) && v.photo_urls[0];
       if (photo) {
+        const imgLink = document.createElement('a');
+        imgLink.href = '/car.html?stock=' + encodeURIComponent(v.stock_number);
         const img = document.createElement('img');
         img.src = photo;
         img.alt = [v.year, v.make, v.model].filter(Boolean).join(' ');
         img.loading = 'lazy';
-        card.appendChild(img);
+        imgLink.appendChild(img);
+        card.appendChild(imgLink);
       } else {
         const ph = document.createElement('div');
         ph.className = 'no-photo';
@@ -63,7 +66,10 @@ async function loadVehicles() {
       const body = document.createElement('div');
       body.className = 'body';
       const title = document.createElement('h3');
-      title.textContent = [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ') || 'Vehicle';
+      const link = document.createElement('a');
+      link.href = '/car.html?stock=' + encodeURIComponent(v.stock_number);
+      link.textContent = [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ') || 'Vehicle';
+      title.appendChild(link);
       body.appendChild(title);
       const price = document.createElement('div');
       price.className = 'price';

@@ -9,11 +9,13 @@ export default async function handler(req, res) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return res.status(503).json({ vehicles: [], error: 'Inventory not wired yet' });
 
+  const stock = req.query && req.query.stock;
   const params = new URLSearchParams({
-    select: 'stock_number,year,make,model,trim,price,mileage,location,status,photo_urls,description,created_at',
+    select: 'stock_number,year,make,model,trim,price,mileage,location,status,photo_urls,description,created_at,title,vin,transmission,drive_type,fuel_type,engine_size,color,body_type,vehicle_type,offer_type,source_url',
     status: 'eq.available',
     order: 'created_at.desc',
-    limit: '200',
+    limit: stock ? '1' : '200',
+    ...(stock ? { stock_number: `eq.${stock}` } : {}),
   });
   // New-style Supabase secret keys (sb_secret_...) go in the apikey header
   // only; legacy service-role JWTs (eyJ...) are sent both ways.

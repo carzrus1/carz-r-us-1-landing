@@ -23,7 +23,7 @@ function stripHtml(html) {
   return String(html || '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ').trim().slice(0, 600);
+    .replace(/\s+/g, ' ').trim().slice(0, 2500);
 }
 
 function textVal(v) {
@@ -50,6 +50,17 @@ function toVehicle(car, seen) {
     status: 'available',
     photo_urls: photos,
     description: stripHtml(car.description) || car.name || null,
+    title: car.name || null,
+    vin: textVal(attr(car, 'VIN')?.value) || null,
+    transmission: taxName(car, 'Transmission'),
+    drive_type: taxName(car, 'Drive Type'),
+    fuel_type: taxName(car, 'Fuel Type'),
+    engine_size: textVal(attr(car, 'Engine Size')?.displayValue) || textVal(attr(car, 'Engine Size')?.value) || null,
+    color: taxName(car, 'Color'),
+    body_type: taxName(car, 'Body'),
+    vehicle_type: taxName(car, 'Type'),
+    offer_type: taxName(car, 'Offer Type'),
+    source_url: car.url || null,
     updated_at: new Date().toISOString(),
   };
 }
