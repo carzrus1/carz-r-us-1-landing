@@ -10,8 +10,8 @@
 <meta name="theme-color" content="#1f2733">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <meta name="description" content="Carz R Us 1: quality used cars, trucks, SUVs and vans below wholesale prices, plus new and used auto parts for less. Two Illinois locations — Armington (salvage yard) and Heyworth. Call 309-392-2000.">
-<link rel="stylesheet" href="/assets/styles.css?v=4">
-<script src="/assets/main.js?v=4" defer></script>
+<link rel="stylesheet" href="/assets/styles.css?v=5">
+<script src="/assets/main.js?v=5" defer></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"AutoPartsStore","name":"Carz R Us 1","slogan":"Used cars and parts below wholesale","foundingDate":"1997","email":"care@carzrus1.com","telephone":"+1-309-392-2000","address":{"@type":"PostalAddress","streetAddress":"614 W 3rd Street","addressLocality":"Armington","addressRegion":"IL","postalCode":"61721","addressCountry":"US"},"openingHours":"Mo-Fr 09:00-17:00","department":{"@type":"AutoDealer","name":"Carz R Us 1 Heyworth","telephone":"+1-309-557-0220","address":{"@type":"PostalAddress","streetAddress":"1281 W Cleveland Street","addressLocality":"Heyworth","addressRegion":"IL","postalCode":"61745","addressCountry":"US"},"openingHours":["Mo-Fr 09:00-17:00","Sa 09:00-14:00"]}}
 </script>
@@ -85,10 +85,33 @@
   <div class="wrap">
     <div>
       <h2>Need a part? We probably have it.</h2>
-      <p>Our Armington salvage yard stocks quality used parts for domestic, import, truck, SUV, van and European vehicles. Don't see it? We're connected to over 1,000 yards nationwide and can get new aftermarket parts too — we'll try to beat any competitor's price.</p>
-      <div class="sms"><strong>Coming soon:</strong> text your part request to <strong>309-392-2000</strong> and get stock &amp; price back in seconds. Until then, call the parts counter and we'll check the yard for you.</div>
+      <p>Search our Armington salvage yard inventory — domestic, import, truck, SUV, van and European. Don't see it? We're connected to over 1,000 yards nationwide and can get new aftermarket parts too — we'll try to beat any competitor's price.</p>
+      <div class="sms"><strong>Coming soon:</strong> text your part request to <strong>309-392-2000</strong> and get stock &amp; price back in seconds. Until then, search below or call the parts counter.</div>
     </div>
     <a class="btn" href="tel:+13093922000">Call Parts: 309-392-2000</a>
+  </div>
+  <div class="wrap parts-tools">
+    <form id="partsSearchForm" class="parts-search">
+      <input id="partsQuery" type="search" placeholder="Year, model and part — e.g. 2015 Silverado alternator" aria-label="Search parts">
+      <button class="btn dark" type="submit">Search Parts</button>
+    </form>
+    <p class="parts-note" id="partsCount"></p>
+    <div id="partsResults" class="parts-results"></div>
+
+    <div class="order-box">
+      <h3>Parts order request</h3>
+      <p>Tell us what you need and we'll confirm price and availability. Payment is handled on our secure payment page after we confirm — no card details here.</p>
+      <form id="partsOrderForm">
+        <input name="name" required placeholder="Your name" autocomplete="name">
+        <input name="phone" required placeholder="Phone" autocomplete="tel">
+        <input name="email" type="email" placeholder="Email (optional)" autocomplete="email">
+        <textarea id="orderMessage" name="message" required rows="4" placeholder="Year, make, model and part you need — stock # if you found it above"></textarea>
+        <input name="website" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="btn" type="submit">Send Order Request</button>
+        <p class="parts-note" id="orderStatus"></p>
+      </form>
+      <p class="parts-note">Already confirmed with the counter? <a href="https://billing.carzrus1.com/carz-r-us-1-online-order-form/" target="_blank" rel="noopener">Pay on our payment authorization page</a>.</p>
+    </div>
   </div>
 </section>
 

@@ -113,3 +113,73 @@ async function loadVehicles() {
   for (const el of [searchEl, locEl, sortEl]) el.addEventListener('input', render);
   render();
 }
+
+// Parts search + order request
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('partsSearchForm');
+  if (!form) return;
+  const input = document.getElementById('partsQuery');
+  const results = document.getElementById('partsResults');
+  const count = document.getElementById('partsCount');
+  const money = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) return;
+    count.textContent = 'Searching the yard…';
+    results.replaceChildren();
+    try {
+      const data = await fetch('/api/parts?q=' + encodeURIComponent(q)).then(r => r.json());
+      const parts = data.parts || [];
+      count.textContent = parts.length
+        ? `${parts.length} match${parts.length === 1 ? '' : 'es'} — call 309-392-2000 to confirm price and availability before you come.`
+        : 'No matches in our yard right now. Send an order request below — we can check 1,000+ yards and new aftermarket.';
+      for (const p of parts) {
+        const card = document.createElement('article');
+        card.className = 'part-card';
+        const t = document.createElement('h3');
+        t.textContent = [p.year, p.make, p.model, p.part_name].filter(Boolean).join(' ');
+        const price = document.createElement('div');
+        price.className = 'price';
+        price.textContent = p.price != null ? money(p.price) : 'Call for price';
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = 'Stock #' + p.stock_number + (p.description ? ' · ' + p.description : '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Request this part';
+        btn.onclick = () => {
+          document.getElementById('orderMessage').value =
+            `I need: ${t.textContent} (stock #${p.stock_number}${p.price != null ? ', listed ' + money(p.price) : ''}). Please confirm availability.`;
+          document.getElementById('partsOrderForm').scrollIntoView({ behavior: 'smooth' });
+        };
+        card.append(t, price, meta, btn);
+        results.appendChild(card);
+      }
+    } catch {
+      count.textContent = 'Search hit a snag — call the parts counter at 309-392-2000.';
+    }
+  });
+
+  const order = document.getElementById('partsOrderForm');
+  order.addEventListener('submit', async e => {
+    e.preventDefault();
+    const status = document.getElementById('orderStatus');
+    status.textContent = 'Sending…';
+    const body = Object.fromEntries(new FormData(order).entries());
+    try {
+      const res = await fetch('/api/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'failed');
+      status.textContent = 'Got it — the parts counter will confirm price and availability. Need it faster? Call 309-392-2000.';
+      order.reset();
+    } catch (err) {
+      status.textContent = err.message || 'Could not send — please call 309-392-2000.';
+    }
+  });
+});
