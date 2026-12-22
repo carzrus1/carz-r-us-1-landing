@@ -1,5 +1,109 @@
 // Carz R Us 1 - site scripts
 document.addEventListener('DOMContentLoaded', () => {
-  // Highlight today's hours could go here; keep the page fast and dependency-free.
-  console.info('Carz R Us 1');
+  loadVehicles();
 });
+
+async function loadVehicles() {
+  const grid = document.getElementById('vehicleGrid');
+  if (!grid) return;
+  const countEl = document.getElementById('vehicleCount');
+  const searchEl = document.getElementById('vehicleSearch');
+  const locEl = document.getElementById('vehicleLocation');
+  const sortEl = document.getElementById('vehicleSort');
+  let vehicles = [];
+
+  const phones = { armington: '309-392-2000', heyworth: '309-557-0220' };
+  const placeNames = { armington: 'Armington', heyworth: 'Heyworth' };
+  const money = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+
+  function render() {
+    const q = (searchEl.value || '').toLowerCase().trim();
+    const loc = locEl.value;
+    let list = vehicles.filter(v => {
+      if (loc && v.location !== loc) return false;
+      if (!q) return true;
+      const hay = [v.year, v.make, v.model, v.trim, v.stock_number, v.description]
+        .filter(Boolean).join(' ').toLowerCase();
+      return q.split(/\s+/).every(w => hay.includes(w));
+    });
+    if (sortEl.value === 'price-asc') list.sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
+    if (sortEl.value === 'price-desc') list.sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
+    if (sortEl.value === 'mileage-asc') list.sort((a, b) => (a.mileage ?? 1e9) - (b.mileage ?? 1e9));
+    if (sortEl.value === 'year-desc') list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+
+    countEl.textContent = vehicles.length
+      ? `Showing ${list.length} of ${vehicles.length} vehicles — call to confirm availability.`
+      : '';
+    grid.replaceChildren();
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'inv-empty';
+      empty.textContent = vehicles.length
+        ? 'No vehicles match that search. Try a different make or model, or call us — inventory changes frequently.'
+        : 'Live listings are being loaded. Call Armington at 309-392-2000 or Heyworth at 309-557-0220 for current cars.';
+      grid.appendChild(empty);
+      return;
+    }
+    for (const v of list) {
+      const card = document.createElement('article');
+      card.className = 'vehicle';
+      const photo = Array.isArray(v.photo_urls) && v.photo_urls[0];
+      if (photo) {
+        const img = document.createElement('img');
+        img.src = photo;
+        img.alt = [v.year, v.make, v.model].filter(Boolean).join(' ');
+        img.loading = 'lazy';
+        card.appendChild(img);
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'no-photo';
+        ph.textContent = '🚗';
+        card.appendChild(ph);
+      }
+      const body = document.createElement('div');
+      body.className = 'body';
+      const title = document.createElement('h3');
+      title.textContent = [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ') || 'Vehicle';
+      body.appendChild(title);
+      const price = document.createElement('div');
+      price.className = 'price';
+      price.textContent = v.price != null ? money(v.price) : 'Call for price';
+      body.appendChild(price);
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = [
+        v.mileage != null ? Number(v.mileage).toLocaleString('en-US') + ' miles' : null,
+        placeNames[v.location] || null,
+        v.stock_number ? 'Stock #' + v.stock_number : null,
+      ].filter(Boolean).join(' · ');
+      body.appendChild(meta);
+      if (v.description) {
+        const desc = document.createElement('p');
+        desc.className = 'desc';
+        desc.textContent = v.description;
+        body.appendChild(desc);
+      }
+      const call = document.createElement('div');
+      call.className = 'call';
+      const phone = phones[v.location] || phones.armington;
+      const a = document.createElement('a');
+      a.className = 'btn';
+      a.href = 'tel:+1' + phone.replace(/\D/g, '');
+      a.textContent = 'Call ' + phone;
+      call.appendChild(a);
+      body.appendChild(call);
+      card.appendChild(body);
+      grid.appendChild(card);
+    }
+  }
+
+  try {
+    const res = await fetch('/api/vehicles');
+    const data = await res.json();
+    vehicles = Array.isArray(data.vehicles) ? data.vehicles : [];
+  } catch {
+    vehicles = [];
+  }
+  for (const el of [searchEl, locEl, sortEl]) el.addEventListener('input', render);
+  render();
+}

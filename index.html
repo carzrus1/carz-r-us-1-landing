@@ -60,12 +60,24 @@
 <section id="cars">
   <div class="wrap">
     <h2>Cars <span>for sale</span></h2>
-    <p class="sub">Cars, trucks, SUVs, vans, hybrids, electric cars and diesels — inventory changes frequently, so call or stop by for the most up-to-date listings. We're a cash-and-carry dealer, which is how we keep prices at wholesale. Layaway is available on vehicles you like.</p>
-    <div class="grid">
-      <div class="card"><div class="icon">🚗</div><h3>Cars &amp; Hybrids</h3><p>Dependable daily drivers and fuel-sippers, priced below wholesale.</p></div>
-      <div class="card"><div class="icon">🛻</div><h3>Trucks &amp; SUVs</h3><p>Work trucks, family SUVs and vans — hundreds to choose from across both lots.</p></div>
-      <div class="card"><div class="icon">💵</div><h3>We Buy Cars</h3><p>Selling? We pay cash for cars in any condition. Call us for an honest price.</p></div>
+    <p class="sub">Cars, trucks, SUVs, vans, hybrids, electric cars and diesels — inventory changes frequently, so call or stop by to confirm availability. We're a cash-and-carry dealer, which is how we keep prices at wholesale. Layaway is available on vehicles you like.</p>
+    <div class="inv-controls">
+      <input id="vehicleSearch" type="search" placeholder="Search make, model, or stock #…" aria-label="Search vehicles">
+      <select id="vehicleLocation" aria-label="Location">
+        <option value="">Both locations</option>
+        <option value="armington">Armington</option>
+        <option value="heyworth">Heyworth</option>
+      </select>
+      <select id="vehicleSort" aria-label="Sort vehicles">
+        <option value="newest">Newest first</option>
+        <option value="price-asc">Price: low to high</option>
+        <option value="price-desc">Price: high to low</option>
+        <option value="mileage-asc">Lowest miles</option>
+        <option value="year-desc">Newest year</option>
+      </select>
     </div>
+    <p class="inv-count" id="vehicleCount"></p>
+    <div class="vehicle-grid" id="vehicleGrid"></div>
   </div>
 </section>
 
