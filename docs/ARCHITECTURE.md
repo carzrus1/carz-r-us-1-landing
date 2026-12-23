@@ -93,7 +93,9 @@
   exact customer HTML without saving.
 
 ## VIN decoder + Car-Part.com handoff (2026-12-23)
-- `api/vin.js` proxies the free NHTSA vPIC DecodeVinValues service (no
+- `/api/vin` (rewritten into `api/parts.js` — Hobby plan caps a
+  deployment at 12 serverless functions) proxies the free NHTSA vPIC
+  DecodeVinValues service (no
   key, $0); VINs are validated, never stored/logged server-side, and
   responses are CDN-cached. Plain-language errors for bad VINs/outages.
 - Parts search (index.html): VIN input decodes the vehicle, shows it,
