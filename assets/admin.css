@@ -130,3 +130,20 @@ legend{font-weight:900;font-size:1.1rem;padding:0 8px}
 .note-head{font-weight:800}
 .note-head span{color:var(--muted);font-weight:600;font-size:.9rem}
 .note-body{white-space:pre-wrap;margin-top:4px}
+
+/* ---- Pages + Blog CMS (Piece 3) ---- */
+.content-table{min-width:760px}
+.pill.published{background:var(--green-bg);color:var(--green)}
+.body-editor{min-height:340px;font-size:1.02rem;line-height:1.6}
+.field-help{color:var(--muted);font-weight:600;font-size:.88rem}
+.format-help{background:var(--paper);border:1px solid var(--line);border-radius:10px;
+  padding:14px 16px;margin-bottom:18px;color:var(--steel);font-size:.95rem}
+.format-help code{background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.content-preview{border:1px solid var(--line);border-radius:10px;padding:20px;background:#fff}
+.content-preview p{margin-bottom:14px;max-width:75ch}
+.content-preview h3{margin:22px 0 8px}
+.content-preview ul{margin:0 0 14px 22px}
+.content-preview details{border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:10px}
+.content-preview summary{font-weight:800;cursor:pointer}
+.content-preview blockquote{font-size:1.15rem;font-style:italic;border-left:4px solid var(--red);
+  margin:20px 0;padding:4px 0 4px 16px}

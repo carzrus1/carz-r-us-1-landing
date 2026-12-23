@@ -60,3 +60,34 @@
   permanent delete is admin-only. Unread badge in nav + unread alert
   card on the Cars dashboard. Old Fluent Forms history (175 entries)
   stays in WordPress and was not imported.
+
+## Back office (Piece 3: Pages + Blog CMS, 2026-12-23)
+- Tables `site_pages` (fixed core set: about, privacy, faq, careers)
+  and `blog_posts`, seeded 2026-12-23 with the exact text previously in
+  the static HTML; RLS on, service_role only. Admin/editor manage them
+  in `/admin` via `api/admin/content.js` (sales 403, no nav; delete is
+  admin-only and core pages cannot be deleted/renamed).
+- Editable: About heading/intro/quote, full Privacy text, the home-page
+  FAQ section, Careers intro text, and all blog posts (create/edit/
+  draft/publish/unpublish/delete, own URL `/blog/<slug>` via rewrite to
+  blog-post.html; `/faq` redirects to `/#faq`).
+- Still code-managed (by design): home hero/cars/parts/services/
+  locations/contact sections, About stats + team blocks, Careers form
+  and position list, loan calculator, nav/footer/topbar hours and phone
+  numbers (they repeat site-wide, so they stay in one place in code),
+  car/lead workflows.
+- Body text is markdown-lite (`api/_lib/content.js`): blank line =
+  paragraph, `##`/`###` headings, `-` bullets, `>` quote, `**bold**`,
+  `*italic*`, `[text](url)` links (http/https/mailto/tel/site paths
+  only). Raw HTML is escaped, never rendered. On the FAQ page each
+  `## Question` renders as a tap-to-open `<details>` block.
+- Public rendering: static pages carry the same text as fallback and
+  `assets/cms.js` swaps in published CMS content from `api/content.js`
+  (drafts never returned, no-store so publishing is immediate). If the
+  DB read fails, visitors keep seeing the built-in copy. Unpublishing a
+  page therefore falls back to that built-in copy rather than blanking
+  the page; unpublishing a post removes it from `/blog` and its URL.
+- Publishing: Save & Publish goes live immediately; Save as Draft hides
+  the edited text. Post slugs must be unique (409 on clash); the UI
+  warns before changing a published post's slug. Preview renders the
+  exact customer HTML without saving.

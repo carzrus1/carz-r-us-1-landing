@@ -16,6 +16,9 @@ let leadsCache = [];
 let leadStaff = [];
 let currentLead = null;
 let leadView = 'unread';
+let pagesCache = [];
+let postsCache = [];
+let currentContent = null; // {type:'page'|'post', item|null}
 
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {
@@ -45,14 +48,16 @@ function banner(message, kind = 'ok') {
 }
 
 function show(view) {
-  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'leadsView', 'leadDetailView', 'usersView']) {
+  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'leadsView', 'leadDetailView', 'pagesView', 'blogView', 'contentEditView', 'usersView']) {
     $(id).hidden = id !== view;
   }
   document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
     btn.classList.toggle('active',
       btn.dataset.view === view.replace('View', '') ||
       (view === 'editView' && btn.dataset.view === 'cars') ||
-      (view === 'leadDetailView' && btn.dataset.view === 'leads'));
+      (view === 'leadDetailView' && btn.dataset.view === 'leads') ||
+      (view === 'contentEditView' && currentContent &&
+        btn.dataset.view === (currentContent.type === 'page' ? 'pages' : 'blog')));
   });
 }
 
@@ -70,6 +75,8 @@ function showApp() {
     `Logged in as ${me.display_name || me.email} (${me.role})`;
   $('usersNav').hidden = me.role !== 'admin';
   $('leadsNav').hidden = !['admin', 'sales'].includes(me.role);
+  $('pagesNav').hidden = !['admin', 'editor'].includes(me.role);
+  $('blogNav').hidden = !['admin', 'editor'].includes(me.role);
   refreshLeadBadge();
   if (me.must_change_password) {
     $('passwordHeading').textContent = 'Set Your New Password';
@@ -139,6 +146,8 @@ document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
     if (view === 'cars') { show('carsView'); loadCars(); refreshLeadBadge(); }
     if (view === 'leads') { show('leadsView'); loadLeads(); }
     if (view === 'users') { show('usersView'); loadUsers(); }
+    if (view === 'pages') { show('pagesView'); loadContent(); }
+    if (view === 'blog') { show('blogView'); loadContent(); }
     if (view === 'password') {
       $('passwordHeading').textContent = 'Change My Password';
       $('passwordSub').textContent = 'Pick a new password at least 10 characters long.';
@@ -715,6 +724,239 @@ $('noteForm').addEventListener('submit', async e => {
   }
 });
 
+
+// ---------- Pages + Blog CMS ----------
+const PAGE_WHERE = {
+  about: 'About page (/about) — heading and intro text',
+  privacy: 'Privacy page (/privacy) — full text',
+  faq: 'FAQ section on the home page (/#faq)',
+  careers: 'Careers page (/careers) — intro text above the application form',
+};
+const contentStatusPill = st =>
+  `<span class="pill ${st === 'published' ? 'published' : 'draft'}">${st === 'published' ? 'Published' : 'Draft — hidden'}</span>`;
+const fmtDay = iso => iso ? new Date(iso).toLocaleDateString('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric',
+}) : '—';
+
+async function loadContent() {
+  try {
+    const { pages, posts } = await api('/api/admin/content');
+    pagesCache = pages;
+    postsCache = posts;
+    renderPages();
+    renderPosts();
+  } catch (err) {
+    if (me) banner(err.message, 'err');
+  }
+}
+
+function contentRowActions(type, item) {
+  const actions = [
+    `<button class="btn small" data-content-act="edit" data-type="${type}" data-id="${item.id}">Edit</button>`,
+  ];
+  if (item.status === 'published') {
+    actions.push(`<button class="btn small dark" data-content-act="unpublish" data-type="${type}" data-id="${item.id}">Unpublish</button>`);
+  } else {
+    actions.push(`<button class="btn small dark" data-content-act="publish" data-type="${type}" data-id="${item.id}">Publish</button>`);
+  }
+  return `<div class="row-actions">${actions.join('')}</div>`;
+}
+
+function renderPages() {
+  $('pagesBody').innerHTML = pagesCache.map(pg => `<tr>
+    <td><div class="car-name">${esc(pg.title)}</div>
+        <div class="car-sub">/${esc(pg.slug)}</div></td>
+    <td>${esc(PAGE_WHERE[pg.slug] || 'Website page')}</td>
+    <td>${contentStatusPill(pg.status)}</td>
+    <td>${esc(fmtDay(pg.updated_at))}</td>
+    <td>${contentRowActions('page', pg)}</td>
+  </tr>`).join('');
+}
+
+function renderPosts() {
+  $('postsEmpty').hidden = postsCache.length > 0;
+  $('postsBody').innerHTML = postsCache.map(post => `<tr>
+    <td><div class="car-name">${esc(post.title)}</div>
+        <div class="car-sub">/blog/${esc(post.slug)}</div></td>
+    <td>${esc(post.category || '—')}</td>
+    <td>${contentStatusPill(post.status)}</td>
+    <td>${esc(fmtDay(post.published_at))}</td>
+    <td>${esc(fmtDay(post.updated_at))}</td>
+    <td>${contentRowActions('post', post)}</td>
+  </tr>`).join('');
+}
+
+async function contentListAction(type, id, act) {
+  const item = (type === 'page' ? pagesCache : postsCache)
+    .find(x => String(x.id) === String(id));
+  if (act === 'edit') { openContentEdit(type, id); return; }
+  const label = type === 'page' ? 'page' : 'blog post';
+  const confirmMsg = act === 'unpublish'
+    ? `Unpublish "${item.title}"? Its text will come off the website until you publish it again.` +
+      (type === 'page' ? ' The built-in backup copy of the page will show instead.' : '')
+    : `Publish "${item.title}"? Customers will see it on the website right away.`;
+  if (!confirm(confirmMsg)) return;
+  try {
+    await api('/api/admin/content', { method: 'POST', body: { type, id: Number(id), action: act } });
+    banner(act === 'publish' ? `Published — the ${label} is live.` : `Unpublished — the ${label} is hidden.`);
+    loadContent();
+  } catch (err) {
+    banner(err.message, 'err');
+  }
+}
+$('pagesBody').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-content-act]');
+  if (btn) contentListAction('page', btn.dataset.id, btn.dataset.contentAct);
+});
+$('postsBody').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-content-act]');
+  if (btn) contentListAction('post', btn.dataset.id, btn.dataset.contentAct);
+});
+$('addPostBtn').addEventListener('click', () => openContentEdit('post', null));
+$('backToContent').addEventListener('click', () => {
+  const type = currentContent ? currentContent.type : 'post';
+  show(type === 'page' ? 'pagesView' : 'blogView');
+  loadContent();
+});
+
+function liveUrlFor(type, item) {
+  if (!item) return null;
+  if (type === 'post') return '/blog/' + item.slug;
+  return { about: '/about', privacy: '/privacy', faq: '/#faq', careers: '/careers' }[item.slug] || null;
+}
+
+async function openContentEdit(type, id) {
+  let item = null;
+  if (id) {
+    try {
+      ({ item } = await api(`/api/admin/content?type=${type}&id=${encodeURIComponent(id)}`));
+    } catch (err) {
+      banner(err.message, 'err');
+      return;
+    }
+  }
+  currentContent = { type, item };
+  const isPage = type === 'page';
+  $('contentHeading').textContent = item
+    ? `Edit ${isPage ? 'Page' : 'Blog Post'}: ${item.title}`
+    : 'New Blog Post';
+  $('backToContent').textContent = isPage ? '← Back to pages' : '← Back to blog posts';
+  const notice = $('contentNotice');
+  if (isPage && item) {
+    notice.textContent = (PAGE_WHERE[item.slug] || '') +
+      '. Core pages cannot be deleted or renamed. If you save as a draft or unpublish, ' +
+      'customers see the built-in backup copy of this page instead of your edited text.';
+    notice.hidden = false;
+  } else if (!item) {
+    notice.textContent = 'Write the post, preview it, then Save & Publish when it is ready. ' +
+      'Save as Draft keeps it hidden from customers.';
+    notice.hidden = false;
+  } else {
+    notice.hidden = true;
+  }
+  $('contentTitle').value = item ? item.title : '';
+  $('contentSlugRow').hidden = isPage;
+  $('contentSlug').value = item ? item.slug : '';
+  $('contentSlugHelp').textContent = item && item.status === 'published'
+    ? 'This post is published. Changing the web address breaks old links to it — only change it if you mean to.'
+    : 'Lowercase words with dashes, e.g. winter-car-care-tips. Leave blank to build it from the title.';
+  $('contentSubtitleRow').hidden = !isPage || (item && item.slug === 'careers');
+  $('contentSubtitle').value = item && isPage ? (item.subtitle || '') : '';
+  $('contentCategoryRow').hidden = isPage;
+  $('contentCategory').value = item && !isPage ? (item.category || '') : '';
+  $('contentExcerptRow').hidden = isPage;
+  $('contentExcerpt').value = item && !isPage ? (item.excerpt || '') : '';
+  $('contentMeta').value = item ? (item.meta_description || '') : '';
+  $('contentBody').value = item ? item.body : '';
+  $('faqHelp').hidden = !(isPage && item && item.slug === 'faq');
+  $('contentError').textContent = '';
+  $('contentPreviewPanel').hidden = true;
+  $('contentDraftNote').textContent = item && item.status === 'published'
+    ? 'This is published now. “Save & Publish” updates the live text; “Save as Draft” takes your edited text off the site.'
+    : 'This is a draft — customers cannot see it until you publish.';
+  const live = liveUrlFor(type, item);
+  $('contentLiveLink').hidden = !live || !item || item.status !== 'published';
+  if (live) $('contentLiveLink').href = live;
+  $('contentDelete').hidden = !(item && !isPage && me.role === 'admin');
+  show('contentEditView');
+  window.scrollTo({ top: 0 });
+}
+
+$('contentForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!currentContent) return;
+  const { type, item } = currentContent;
+  const saveAs = e.submitter && e.submitter.dataset.save;
+  const data = {
+    type,
+    title: $('contentTitle').value,
+    slug: $('contentSlug').value,
+    subtitle: $('contentSubtitle').value,
+    category: $('contentCategory').value,
+    excerpt: $('contentExcerpt').value,
+    meta_description: $('contentMeta').value,
+    body: $('contentBody').value,
+    status: saveAs === 'publish' ? 'published' : 'draft',
+  };
+  if (item && type === 'post' && item.status === 'published' &&
+      data.slug.trim() && data.slug.trim() !== item.slug &&
+      !confirm('You changed the web address of a published post. Old links to it will stop working. Save anyway?')) {
+    return;
+  }
+  $('contentError').textContent = '';
+  try {
+    let result;
+    if (item) {
+      result = await api('/api/admin/content', { method: 'PUT', body: { id: item.id, ...data } });
+    } else {
+      result = await api('/api/admin/content', { method: 'POST', body: data });
+    }
+    banner(data.status === 'published'
+      ? 'Saved and published — customers see it now.'
+      : 'Saved as a draft — hidden from customers.');
+    openContentEdit(type, result.item.id);
+  } catch (err) {
+    $('contentError').textContent = err.message;
+  }
+});
+
+$('contentPreviewBtn').addEventListener('click', async () => {
+  if (!currentContent) return;
+  const { type, item } = currentContent;
+  try {
+    const { html } = await api('/api/admin/content', {
+      method: 'POST',
+      body: {
+        action: 'preview',
+        body: $('contentBody').value,
+        mode: type === 'page' && item && item.slug === 'faq' ? 'faq' : 'page',
+      },
+    });
+    $('contentPreview').innerHTML =
+      `<h2>${esc($('contentTitle').value || 'Untitled')}</h2>` + html;
+    $('contentPreviewPanel').hidden = false;
+    $('contentPreviewPanel').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    $('contentError').textContent = err.message;
+  }
+});
+
+$('contentDelete').addEventListener('click', async () => {
+  if (!currentContent || !currentContent.item) return;
+  const { type, item } = currentContent;
+  if (!confirm(`Permanently delete the blog post "${item.title}"? This cannot be undone.`)) return;
+  try {
+    await api('/api/admin/content', {
+      method: 'POST', body: { type, id: item.id, action: 'delete' },
+    });
+    banner('Blog post deleted.');
+    currentContent = null;
+    show('blogView');
+    loadContent();
+  } catch (err) {
+    $('contentError').textContent = err.message;
+  }
+});
 
 // ---------- Staff accounts ----------
 async function loadUsers() {

@@ -31,5 +31,18 @@
       "path": "/api/sync-vehicles",
       "schedule": "0 14 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/blog/:slug",
+      "destination": "/blog-post.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/faq",
+      "destination": "/#faq",
+      "permanent": false
+    }
   ]
 }
