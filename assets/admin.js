@@ -351,7 +351,7 @@ function buildForm(car) {
     </div></fieldset>`).join('') + `
     <div class="ai-row">
       <button class="btn dark" type="button" id="aiDescBtn">✨ Write Description with AI</button>
-      <span class="ai-status" id="aiDescStatus" role="status">Drafts the Description from the specs above. You review and edit it before saving — nothing publishes on its own. AI can take up to a minute; if it is slow, a ready-made draft appears instead.</span>
+      <span class="ai-status" id="aiDescStatus" role="status">Drafts the Description from the specs above. You review and edit it before saving — nothing publishes on its own. AI gets about 25 seconds; if it is slow, a ready-made draft appears instead.</span>
     </div>
     <div class="vin-row">
       <button class="btn dark" type="button" id="decodeVinBtn">Decode VIN &amp; Fill Empty Fields</button>
@@ -389,7 +389,7 @@ async function writeAiDescription() {
   const started = Date.now();
   const tick = () => {
     const secs = Math.round((Date.now() - started) / 1000);
-    status.textContent = `Writing… (${secs}s) AI can take up to a minute on the free tier. You can keep filling in other fields.`;
+    status.textContent = `Writing… (${secs}s) AI gets about 25 seconds on the free tier. You can keep filling in other fields.`;
   };
   tick();
   const timer = setInterval(tick, 1000);
