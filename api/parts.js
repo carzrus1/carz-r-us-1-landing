@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return res.status(503).json({ parts: [], error: 'Parts search not wired yet' });
-  const headers = { apikey: key };
+  const headers = { apikey: key, Prefer: 'count=exact' };
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
 
   const q = String((req.query && req.query.q) || '').toLowerCase().trim();
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     select: 'stock_number,year,make,model,part_name,description,price',
     is_sellable: 'eq.true',
     order: 'price.asc.nullslast',
-    limit: '60',
+    limit: '1000',
   });
   if (yearTok) params.set('year', `eq.${yearTok}`);
   if (words.length) {
@@ -55,9 +55,13 @@ export default async function handler(req, res) {
       return sc;
     };
     parts.sort((a, b) => score(b) - score(a));
-    parts.splice(40);
+    const range = r.headers.get('content-range') || '';
+    const total = rows.length >= 1000 ? (Number(range.split('/')[1]) || parts.length) : parts.length;
+    const PAGE = 60;
+    const offset = Math.max(0, Math.min(Number(req.query.offset) || 0, parts.length));
+    const page = parts.slice(offset, offset + PAGE);
     res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
-    return res.status(200).json({ parts, count: parts.length });
+    return res.status(200).json({ parts: page, count: page.length, total, offset, hasMore: offset + PAGE < parts.length });
   } catch (err) {
     console.error('Parts search error:', err);
     return res.status(502).json({ parts: [], error: 'Parts search unavailable' });

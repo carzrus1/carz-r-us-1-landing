@@ -147,41 +147,78 @@ document.addEventListener('DOMContentLoaded', () => {
   const count = document.getElementById('partsCount');
   const money = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.className = 'btn dark parts-more';
+  moreBtn.textContent = 'Show more parts';
+  moreBtn.style.display = 'none';
+  results.after(moreBtn);
+  let currentQ = '';
+  let shown = 0;
+
+  function renderParts(parts) {
+    for (const p of parts) {
+      const card = document.createElement('article');
+      card.className = 'part-card';
+      const t = document.createElement('h3');
+      t.textContent = [p.year, p.make, p.model, p.part_name].filter(Boolean).join(' ');
+      const price = document.createElement('div');
+      price.className = 'price';
+      price.textContent = p.price != null ? money(p.price) : 'Call for price';
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = 'Stock #' + p.stock_number + (p.description ? ' · ' + p.description : '');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Request this part';
+      btn.onclick = () => {
+        document.getElementById('orderMessage').value =
+          `I need: ${t.textContent} (stock #${p.stock_number}${p.price != null ? ', listed ' + money(p.price) : ''}). Please confirm availability.`;
+        document.getElementById('partsOrderForm').scrollIntoView({ behavior: 'smooth' });
+      };
+      card.append(t, price, meta, btn);
+      results.appendChild(card);
+    }
+  }
+
+  async function loadParts(offset) {
+    const data = await fetch('/api/parts?q=' + encodeURIComponent(currentQ) + '&offset=' + offset).then(r => r.json());
+    const parts = data.parts || [];
+    renderParts(parts);
+    shown += parts.length;
+    const total = data.total != null ? data.total : shown;
+    count.textContent = total
+      ? `Showing ${shown} of ${total} match${total === 1 ? '' : 'es'} — call 309-392-2000 to confirm price and availability before you come.`
+      : 'No matches in our yard right now. Send an order request below — we can check 1,000+ yards and new aftermarket.';
+    moreBtn.style.display = data.hasMore ? '' : 'none';
+    moreBtn.disabled = false;
+    moreBtn.textContent = 'Show more parts';
+  }
+
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const q = input.value.trim();
     if (!q) return;
+    currentQ = q;
+    shown = 0;
     count.textContent = 'Searching the yard…';
     results.replaceChildren();
+    moreBtn.style.display = 'none';
     try {
-      const data = await fetch('/api/parts?q=' + encodeURIComponent(q)).then(r => r.json());
-      const parts = data.parts || [];
-      count.textContent = parts.length
-        ? `${parts.length} match${parts.length === 1 ? '' : 'es'} — call 309-392-2000 to confirm price and availability before you come.`
-        : 'No matches in our yard right now. Send an order request below — we can check 1,000+ yards and new aftermarket.';
-      for (const p of parts) {
-        const card = document.createElement('article');
-        card.className = 'part-card';
-        const t = document.createElement('h3');
-        t.textContent = [p.year, p.make, p.model, p.part_name].filter(Boolean).join(' ');
-        const price = document.createElement('div');
-        price.className = 'price';
-        price.textContent = p.price != null ? money(p.price) : 'Call for price';
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = 'Stock #' + p.stock_number + (p.description ? ' · ' + p.description : '');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = 'Request this part';
-        btn.onclick = () => {
-          document.getElementById('orderMessage').value =
-            `I need: ${t.textContent} (stock #${p.stock_number}${p.price != null ? ', listed ' + money(p.price) : ''}). Please confirm availability.`;
-          document.getElementById('partsOrderForm').scrollIntoView({ behavior: 'smooth' });
-        };
-        card.append(t, price, meta, btn);
-        results.appendChild(card);
-      }
+      await loadParts(0);
     } catch {
+      count.textContent = 'Search hit a snag — call the parts counter at 309-392-2000.';
+    }
+  });
+
+  moreBtn.addEventListener('click', async () => {
+    moreBtn.disabled = true;
+    moreBtn.textContent = 'Loading…';
+    try {
+      await loadParts(shown);
+    } catch {
+      moreBtn.disabled = false;
+      moreBtn.textContent = 'Show more parts';
       count.textContent = 'Search hit a snag — call the parts counter at 309-392-2000.';
     }
   });
