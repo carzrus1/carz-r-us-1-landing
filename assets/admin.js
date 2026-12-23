@@ -12,6 +12,10 @@ const derivedStatus = v => v.deleted_at ? 'trashed' : v.status;
 let me = null;
 let currentCar = null; // car being edited (null = adding)
 let carsCache = [];
+let leadsCache = [];
+let leadStaff = [];
+let currentLead = null;
+let leadView = 'unread';
 
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(path, {
@@ -41,13 +45,14 @@ function banner(message, kind = 'ok') {
 }
 
 function show(view) {
-  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'usersView']) {
+  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'leadsView', 'leadDetailView', 'usersView']) {
     $(id).hidden = id !== view;
   }
   document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
     btn.classList.toggle('active',
       btn.dataset.view === view.replace('View', '') ||
-      (view === 'editView' && btn.dataset.view === 'cars'));
+      (view === 'editView' && btn.dataset.view === 'cars') ||
+      (view === 'leadDetailView' && btn.dataset.view === 'leads'));
   });
 }
 
@@ -64,6 +69,8 @@ function showApp() {
   $('whoRow').textContent =
     `Logged in as ${me.display_name || me.email} (${me.role})`;
   $('usersNav').hidden = me.role !== 'admin';
+  $('leadsNav').hidden = !['admin', 'sales'].includes(me.role);
+  refreshLeadBadge();
   if (me.must_change_password) {
     $('passwordHeading').textContent = 'Set Your New Password';
     $('passwordSub').textContent =
@@ -129,7 +136,8 @@ document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
   btn.addEventListener('click', () => {
     if (me && me.must_change_password) { show('passwordView'); return; }
     const view = btn.dataset.view;
-    if (view === 'cars') { show('carsView'); loadCars(); }
+    if (view === 'cars') { show('carsView'); loadCars(); refreshLeadBadge(); }
+    if (view === 'leads') { show('leadsView'); loadLeads(); }
     if (view === 'users') { show('usersView'); loadUsers(); }
     if (view === 'password') {
       $('passwordHeading').textContent = 'Change My Password';
@@ -499,6 +507,214 @@ $('photoInput').addEventListener('change', async e => {
     ? `${done} photo${done === 1 ? '' : 's'} uploaded.`
     : '';
 });
+
+// ---------- Leads inbox ----------
+const leadStatusLabel = s => ({
+  new: 'New', working: 'Working on it', contacted: 'Contacted customer',
+  waiting: 'Waiting on customer', closed: 'Closed',
+}[s] || s);
+const leadSourceLabel = s => ({
+  'parts-order': 'Parts request', contact: 'Contact form',
+  careers: 'Job application', website: 'Website',
+}[s] || s);
+const fmtWhen = iso => iso ? new Date(iso).toLocaleString('en-US', {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+}) : '—';
+
+async function refreshLeadBadge() {
+  const badge = $('leadsBadge');
+  const alertBox = $('leadsAlert');
+  if (!me || !['admin', 'sales'].includes(me.role) || me.must_change_password) {
+    badge.hidden = true;
+    alertBox.hidden = true;
+    return;
+  }
+  try {
+    const { counts } = await api('/api/admin/leads?counts=1');
+    badge.textContent = counts.unread;
+    badge.hidden = counts.unread === 0;
+    if (counts.unread > 0) {
+      alertBox.textContent =
+        `📥 ${counts.unread} unread customer lead${counts.unread === 1 ? '' : 's'}` +
+        (counts.new_today ? ` (${counts.new_today} new today)` : '') +
+        ' — tap to open the leads inbox.';
+      alertBox.hidden = false;
+    } else {
+      alertBox.hidden = true;
+    }
+  } catch { /* badge is best-effort; inbox itself reports errors */ }
+}
+$('leadsAlert').addEventListener('click', () => { show('leadsView'); loadLeads(); });
+
+async function loadLeads() {
+  const params = new URLSearchParams({
+    view: leadView,
+    status: $('leadStatusFilter').value,
+    source: $('leadSourceFilter').value,
+    q: $('leadSearch').value.trim(),
+  });
+  document.querySelectorAll('#leadTabs button').forEach(btn =>
+    btn.classList.toggle('active', btn.dataset.leadView === leadView));
+  try {
+    const { leads, counts, staff } = await api('/api/admin/leads?' + params);
+    leadsCache = leads;
+    leadStaff = staff || [];
+    $('leadsSummary').textContent =
+      `${counts.unread} unread · ${counts.new_today} new today · ` +
+      `${counts.mine} assigned to you · ${counts.unassigned} unassigned · ${counts.total} total. ` +
+      'New website messages also email Cevat every 30 minutes.';
+    renderLeads(leads);
+    refreshLeadBadge();
+  } catch (err) {
+    if (me) banner(err.message, 'err');
+  }
+}
+
+function renderLeads(leads) {
+  $('leadsEmpty').hidden = leads.length > 0;
+  $('leadsBody').innerHTML = leads.map(l => {
+    const unread = !l.read_at;
+    const snippet = String(l.message || '').replace(/\s+/g, ' ').slice(0, 110);
+    return `<tr class="${unread ? 'unread' : ''}">
+      <td>${unread ? '<span class="unread-dot" title="Unread"></span>' : ''}${esc(fmtWhen(l.created_at))}</td>
+      <td><div class="lead-name">${esc(l.name || 'No name')}</div>
+          <div class="lead-sub">${esc(l.phone || '')}${l.email ? ' · ' + esc(l.email) : ''}</div></td>
+      <td><span class="pill lead-source">${esc(leadSourceLabel(l.source))}</span></td>
+      <td class="lead-snippet">${esc(snippet)}${l.note_count ? ` <span class="lead-sub">(${l.note_count} note${l.note_count === 1 ? '' : 's'})</span>` : ''}</td>
+      <td><span class="pill lead-${esc(l.status)}">${esc(leadStatusLabel(l.status))}</span></td>
+      <td>${esc(l.assigned_name || '—')}</td>
+      <td><div class="row-actions">
+        <button class="btn small" data-lead-open="${l.id}">Open</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+document.querySelectorAll('#leadTabs button').forEach(btn => {
+  btn.addEventListener('click', () => { leadView = btn.dataset.leadView; loadLeads(); });
+});
+let leadSearchTimer;
+$('leadSearch').addEventListener('input', () => {
+  clearTimeout(leadSearchTimer);
+  leadSearchTimer = setTimeout(loadLeads, 300);
+});
+for (const id of ['leadStatusFilter', 'leadSourceFilter']) {
+  $(id).addEventListener('change', loadLeads);
+}
+$('leadsBody').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-lead-open]');
+  if (btn) openLead(btn.dataset.leadOpen);
+});
+$('backToLeads').addEventListener('click', () => { show('leadsView'); loadLeads(); });
+
+async function openLead(id) {
+  try {
+    const { lead, notes, staff } = await api('/api/admin/leads?id=' + encodeURIComponent(id));
+    currentLead = lead;
+    leadStaff = staff || leadStaff;
+    renderLeadDetail(lead, notes);
+    show('leadDetailView');
+    window.scrollTo({ top: 0 });
+    refreshLeadBadge();
+  } catch (err) {
+    banner(err.message, 'err');
+  }
+}
+
+function renderLeadDetail(lead, notes) {
+  $('leadHeading').textContent = lead.name || 'Customer Lead';
+  const phoneDigits = String(lead.phone || '').replace(/[^0-9+]/g, '');
+  $('leadDetail').innerHTML = `
+    <div class="lead-meta">
+      <span class="pill lead-source">${esc(leadSourceLabel(lead.source))}</span>
+      <span class="pill lead-${esc(lead.status)}">${esc(leadStatusLabel(lead.status))}</span>
+      <span class="lead-sub">Received ${esc(fmtWhen(lead.created_at))}` +
+      (lead.read_by_name ? ` · read by ${esc(lead.read_by_name)}` : '') + `</span>
+    </div>
+    <p class="lead-contact">
+      ${lead.phone ? `📞 <a href="tel:${esc(phoneDigits)}">${esc(lead.phone)}</a>` : 'No phone given'}
+      ${lead.email ? ` &nbsp;·&nbsp; ✉️ <a href="mailto:${esc(lead.email)}">${esc(lead.email)}</a>` : ''}
+    </p>
+    <div class="lead-message">${esc(lead.message || '(no message)')}</div>`;
+  $('leadAssign').innerHTML =
+    '<option value="">Unassigned</option>' +
+    leadStaff.map(s =>
+      `<option value="${esc(s.id)}" ${lead.assigned_to === s.id ? 'selected' : ''}>${esc(s.name)} (${esc(s.role)})</option>`
+    ).join('');
+  $('leadStatus').value = lead.status;
+  $('leadDelete').hidden = me.role !== 'admin';
+  $('leadError').textContent = '';
+  renderLeadNotes(notes || []);
+}
+
+function renderLeadNotes(notes) {
+  $('leadNotes').innerHTML = notes.length ? notes.map(n => `
+    <div class="note">
+      <div class="note-head">${esc(n.author_name || 'Staff')} <span>· ${esc(fmtWhen(n.created_at))}</span></div>
+      <div class="note-body">${esc(n.body)}</div>
+    </div>`).join('')
+    : '<p class="sub">No notes yet. Add the first one below — call results, part location, price quoted.</p>';
+}
+
+async function leadAction(body, okMessage) {
+  $('leadError').textContent = '';
+  try {
+    const result = await api('/api/admin/leads', { method: 'POST', body });
+    if (result.lead) currentLead = result.lead;
+    if (okMessage) banner(okMessage);
+    refreshLeadBadge();
+    return result;
+  } catch (err) {
+    $('leadError').textContent = err.message;
+    return null;
+  }
+}
+
+$('leadAssign').addEventListener('change', async e => {
+  if (!currentLead) return;
+  const result = await leadAction(
+    { id: currentLead.id, action: 'assign', assigned_to: e.target.value || null },
+    e.target.value ? 'Lead assigned.' : 'Lead unassigned.');
+  if (result && result.lead) renderLeadDetail(result.lead, currentNotesCache);
+});
+$('leadStatus').addEventListener('change', async e => {
+  if (!currentLead) return;
+  const result = await leadAction(
+    { id: currentLead.id, action: 'status', status: e.target.value },
+    'Status saved: ' + leadStatusLabel(e.target.value) + '.');
+  if (result && result.lead) renderLeadDetail(result.lead, currentNotesCache);
+});
+$('leadMarkUnread').addEventListener('click', async () => {
+  if (!currentLead) return;
+  const result = await leadAction({ id: currentLead.id, action: 'mark_unread' },
+    'Marked unread — it will stand out in the inbox again.');
+  if (result) { show('leadsView'); loadLeads(); }
+});
+$('leadDelete').addEventListener('click', async () => {
+  if (!currentLead) return;
+  if (!confirm(`Permanently delete this lead from ${currentLead.name || 'this customer'}? This cannot be undone.`)) return;
+  const result = await leadAction({ id: currentLead.id, action: 'delete' }, 'Lead deleted.');
+  if (result) { currentLead = null; show('leadsView'); loadLeads(); }
+});
+
+let currentNotesCache = [];
+const _renderLeadNotes = renderLeadNotes;
+renderLeadNotes = notes => { currentNotesCache = notes || []; _renderLeadNotes(currentNotesCache); };
+
+$('noteForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!currentLead) return;
+  const text = $('noteBody').value.trim();
+  if (!text) { $('leadError').textContent = 'Write a note first.'; return; }
+  const result = await leadAction(
+    { id: currentLead.id, action: 'add_note', body: text }, 'Note saved.');
+  if (result && result.note) {
+    $('noteBody').value = '';
+    renderLeadNotes([...currentNotesCache, result.note]);
+    if (result.lead) currentLead = result.lead;
+  }
+});
+
 
 // ---------- Staff accounts ----------
 async function loadUsers() {

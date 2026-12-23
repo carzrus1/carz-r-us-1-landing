@@ -6,7 +6,7 @@
 <title>Back Office — Carz R Us 1</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/admin.css?v=1">
+<link rel="stylesheet" href="/assets/admin.css?v=2">
 </head>
 <body>
 <header class="admin-header">
@@ -14,6 +14,7 @@
     <div class="logo">Carz <span>R</span> Us 1 <small>Back Office</small></div>
     <nav id="mainNav" hidden>
       <button type="button" data-view="cars" class="nav-btn active">Cars</button>
+      <button type="button" data-view="leads" class="nav-btn" id="leadsNav" hidden>Leads <span class="nav-badge" id="leadsBadge" hidden></span></button>
       <button type="button" data-view="users" class="nav-btn" id="usersNav" hidden>Staff Accounts</button>
       <button type="button" data-view="password" class="nav-btn">My Password</button>
       <a class="nav-btn" href="/" target="_blank" rel="noopener">View Website</a>
@@ -29,7 +30,7 @@
   <!-- Login -->
   <section id="loginView" class="panel narrow" hidden>
     <h1>Staff Login</h1>
-    <p class="sub">Log in to manage cars on the Carz R Us 1 website.</p>
+    <p class="sub">Log in to manage cars and customer leads on the Carz R Us 1 website.</p>
     <form id="loginForm">
       <label>Email
         <input type="email" id="loginEmail" autocomplete="username" required>
@@ -84,6 +85,7 @@
 
   <!-- Cars -->
   <section id="carsView" hidden>
+    <button type="button" class="leads-alert" id="leadsAlert" hidden></button>
     <div class="counts" id="counts"></div>
     <div class="toolbar">
       <input type="search" id="searchBox" placeholder="Search stock #, make, model, VIN…">
@@ -146,11 +148,93 @@
     </div>
   </section>
 
+  <!-- Leads inbox -->
+  <section id="leadsView" hidden>
+    <h1>Customer Leads</h1>
+    <p class="sub" id="leadsSummary">Messages from the website forms — parts requests,
+      contact messages, and job applications.</p>
+    <div class="tabs" id="leadTabs">
+      <button type="button" data-lead-view="unread">Unread</button>
+      <button type="button" data-lead-view="all">All</button>
+      <button type="button" data-lead-view="mine">Assigned to Me</button>
+      <button type="button" data-lead-view="unassigned">Unassigned</button>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="leadSearch" placeholder="Search name, phone, email, message…">
+      <select id="leadStatusFilter" aria-label="Lead status">
+        <option value="all">All statuses</option>
+        <option value="new">New</option>
+        <option value="working">Working on it</option>
+        <option value="contacted">Contacted customer</option>
+        <option value="waiting">Waiting on customer</option>
+        <option value="closed">Closed</option>
+      </select>
+      <select id="leadSourceFilter" aria-label="Lead source">
+        <option value="all">All sources</option>
+        <option value="parts-order">Parts request</option>
+        <option value="contact">Contact form</option>
+        <option value="careers">Job application</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table class="cars-table leads-table">
+        <thead>
+          <tr>
+            <th>Received</th><th>Customer</th><th>Source</th><th>Message</th>
+            <th>Status</th><th>Assigned</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="leadsBody"></tbody>
+      </table>
+    </div>
+    <p class="sub" id="leadsEmpty" hidden>No leads match. New website messages will show up here.</p>
+  </section>
+
+  <!-- Lead detail -->
+  <section id="leadDetailView" hidden>
+    <button type="button" class="link-btn" id="backToLeads">← Back to leads</button>
+    <h1 id="leadHeading">Lead</h1>
+    <div class="panel" id="leadDetail"></div>
+    <div class="panel">
+      <h2>Work This Lead</h2>
+      <div class="form-grid">
+        <label>Assigned to
+          <select id="leadAssign"></select>
+        </label>
+        <label>Status
+          <select id="leadStatus">
+            <option value="new">New</option>
+            <option value="working">Working on it</option>
+            <option value="contacted">Contacted customer</option>
+            <option value="waiting">Waiting on customer</option>
+            <option value="closed">Closed</option>
+          </select>
+        </label>
+      </div>
+      <div class="save-row">
+        <button class="btn dark" type="button" id="leadMarkUnread">Mark Unread</button>
+        <button class="btn ghost" type="button" id="leadDelete" hidden>Delete Lead</button>
+      </div>
+      <p class="form-error" id="leadError" role="alert"></p>
+    </div>
+    <div class="panel">
+      <h2>Internal Notes</h2>
+      <p class="sub">Only staff see these — customers never do.</p>
+      <div id="leadNotes"></div>
+      <form id="noteForm">
+        <label>Add a note
+          <textarea id="noteBody" placeholder="e.g. Called, left voicemail. Part is on the shelf, stock #…"></textarea>
+        </label>
+        <button class="btn" type="submit">Save Note</button>
+      </form>
+    </div>
+  </section>
+
   <!-- Staff accounts -->
   <section id="usersView" hidden>
     <h1>Staff Accounts</h1>
     <p class="sub">Admins can do everything, including staff accounts. Editors manage cars
-      (and pages/blog later). Sales manage cars (and leads later).
+      (and pages/blog later). Sales manage cars and leads. Editors do not see leads.
       New accounts get a temporary password and must set their own at first login.</p>
     <div class="table-wrap">
       <table class="cars-table">
@@ -165,7 +249,7 @@
         <label>Email <input type="email" id="userEmail" autocomplete="off" required></label>
         <label>Role
           <select id="userRole">
-            <option value="sales">Sales — cars</option>
+            <option value="sales">Sales — cars and leads</option>
             <option value="editor">Editor — cars, pages/blog</option>
             <option value="admin">Admin — everything</option>
           </select>
@@ -183,6 +267,6 @@
 <footer class="admin-footer wrap">
   Carz R Us 1 back office · Armington 309-392-2000 · Heyworth 309-557-0220
 </footer>
-<script src="/assets/admin.js?v=1"></script>
+<script src="/assets/admin.js?v=2"></script>
 </body>
 </html>

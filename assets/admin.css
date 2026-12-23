@@ -96,3 +96,37 @@ legend{font-weight:900;font-size:1.1rem;padding:0 8px}
   .toolbar .btn{width:100%}
   .panel{padding:20px 16px}
 }
+
+/* ---- Leads inbox (Piece 2) ---- */
+.nav-badge{display:inline-block;background:var(--amber);color:var(--ink);border-radius:999px;
+  padding:1px 9px;font-size:.85rem;font-weight:900;margin-left:4px;vertical-align:1px}
+.leads-alert{display:block;width:100%;text-align:left;background:#fff3d6;border:1px solid #f0d9a8;
+  color:#6b5310;border-radius:12px;padding:16px 20px;margin-bottom:20px;font:inherit;font-weight:800;cursor:pointer}
+.leads-alert:hover{border-color:var(--amber)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{background:var(--white);border:1px solid var(--line);border-radius:999px;font:inherit;
+  font-weight:800;padding:9px 18px;cursor:pointer;color:var(--steel)}
+.tabs button.active{background:var(--red);border-color:var(--red);color:#fff}
+.leads-table{min-width:820px}
+.leads-table tr.unread td{background:#fff8ea}
+.leads-table tr.unread .lead-name{font-weight:900}
+.unread-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--red);margin-right:8px}
+.lead-name{font-weight:800}
+.lead-sub{color:var(--muted);font-size:.88rem}
+.lead-snippet{max-width:340px;color:var(--steel)}
+.pill.lead-new{background:#fdecec;color:var(--red-dark)}
+.pill.lead-working{background:#fff3d6;color:#8a6410}
+.pill.lead-contacted{background:#e3ecfd;color:#274b8f}
+.pill.lead-waiting{background:#eceff3;color:var(--steel)}
+.pill.lead-closed{background:var(--green-bg);color:var(--green)}
+.pill.lead-source{background:var(--steel);color:#fff}
+.lead-message{white-space:pre-wrap;background:var(--paper);border:1px solid var(--line);
+  border-radius:10px;padding:16px 18px;margin:14px 0;font-size:1.02rem}
+.lead-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.lead-contact{font-size:1.08rem;font-weight:700}
+.lead-contact a{color:var(--red-dark)}
+.note{border-top:1px solid var(--line);padding:14px 0}
+.note:first-child{border-top:none}
+.note-head{font-weight:800}
+.note-head span{color:var(--muted);font-weight:600;font-size:.9rem}
+.note-body{white-space:pre-wrap;margin-top:4px}

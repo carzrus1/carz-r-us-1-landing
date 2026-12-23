@@ -46,3 +46,17 @@
   zero staff accounts exist). The owner sets his own password on that
   screen — the same password as his WordPress login, per his direction —
   so no credential value passes through Muse, files, or chat.
+
+## Back office (Piece 2: Leads inbox, 2026-12-23)
+- Leads section in `/admin` backed by `api/admin/leads.js` on the same
+  `leads` table the website forms write to (`api/order.js` unchanged;
+  the 30-minute email-alert check keys off lead id and is unaffected).
+- Workflow columns: `read_at`/`read_by` (opening a lead marks it read),
+  `assigned_to`/`assigned_at`, `updated_at`; status widened to
+  new/working/contacted/waiting/closed (new/contacted/closed unchanged
+  in meaning). Internal staff notes in `lead_notes` (author + time,
+  cascade-deleted with the lead).
+- Roles: admin + sales work leads; editors get 403 and no Leads nav;
+  permanent delete is admin-only. Unread badge in nav + unread alert
+  card on the Cars dashboard. Old Fluent Forms history (175 entries)
+  stays in WordPress and was not imported.
