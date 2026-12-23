@@ -83,6 +83,7 @@
   footer h4{color:#fff;text-transform:uppercase;letter-spacing:1.5px;font-size:.85rem;margin-bottom:12px}
   footer a:hover{color:var(--amber)}
   footer .legal{border-top:1px solid #2a3542;padding-top:20px;font-size:.83rem;color:#7d8894}
+  footer .legal a{color:#aeb9c4;text-decoration:underline}
   @media(max-width:640px){nav{display:none}.hero{padding:56px 0 48px}}
   /* live vehicle inventory */
   .inv-controls{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
