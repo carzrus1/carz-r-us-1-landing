@@ -10,8 +10,8 @@
 <meta name="theme-color" content="#1f2733">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <meta name="description" content="Carz R Us 1: quality used cars, trucks, SUVs and vans below wholesale prices, plus new and used auto parts for less. Two Illinois locations — Armington (salvage yard) and Heyworth. Call 309-392-2000.">
-<link rel="stylesheet" href="/assets/styles.css?v=11">
-<script src="/assets/main.js?v=9" defer></script>
+<link rel="stylesheet" href="/assets/styles.css?v=12">
+<script src="/assets/main.js?v=10" defer></script>
 <script src="/assets/cms.js?v=1" defer></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"AutoPartsStore","name":"Carz R Us 1","slogan":"Used cars and parts below wholesale","foundingDate":"1997","email":"care@carzrus1.com","telephone":"+1-309-392-2000","address":{"@type":"PostalAddress","streetAddress":"614 W 3rd Street","addressLocality":"Armington","addressRegion":"IL","postalCode":"61721","addressCountry":"US"},"openingHours":"Mo-Fr 09:00-17:00","department":{"@type":"AutoDealer","name":"Carz R Us 1 Heyworth","telephone":"+1-309-557-0220","address":{"@type":"PostalAddress","streetAddress":"1281 W Cleveland Street","addressLocality":"Heyworth","addressRegion":"IL","postalCode":"61745","addressCountry":"US"},"openingHours":["Mo-Fr 09:00-17:00","Sa 09:00-14:00"]}}
@@ -112,6 +112,11 @@
       <input id="partsQuery" type="search" placeholder="Year, model and part — e.g. 2015 Silverado alternator" aria-label="Search parts">
       <button class="btn dark" type="submit">Search Parts</button>
     </form>
+    <form id="vinForm" class="parts-search vin-search">
+      <input id="vinInput" type="text" maxlength="19" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Have your VIN? Paste it here and we'll identify your vehicle" aria-label="Enter your VIN">
+      <button class="btn" type="submit">Decode VIN</button>
+    </form>
+    <p class="parts-note" id="vinStatus" role="status"></p>
     <p class="parts-note" id="partsCount"></p>
     <div id="partsResults" class="parts-results"></div>
 

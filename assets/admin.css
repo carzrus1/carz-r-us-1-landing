@@ -147,3 +147,6 @@ legend{font-weight:900;font-size:1.1rem;padding:0 8px}
 .content-preview summary{font-weight:800;cursor:pointer}
 .content-preview blockquote{font-size:1.15rem;font-style:italic;border-left:4px solid var(--red);
   margin:20px 0;padding:4px 0 4px 16px}
+
+.vin-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.vin-status{color:var(--muted);max-width:60ch}

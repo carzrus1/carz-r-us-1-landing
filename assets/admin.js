@@ -343,6 +343,10 @@ function buildForm(car) {
         </label>`;
       }).join('')}
     </div></fieldset>`).join('') + `
+    <div class="vin-row">
+      <button class="btn dark" type="button" id="decodeVinBtn">Decode VIN &amp; Fill Empty Fields</button>
+      <span class="vin-status" id="vinStatus" role="status">Enter a VIN above, then decode to fill year, make, model and specs. Fields you already filled are left alone.</span>
+    </div>
     <div class="save-row">
       <button class="btn" type="submit" data-save="publish">Save &amp; Publish</button>
       <button class="btn dark" type="submit" data-save="draft">Save as Draft</button>
@@ -350,6 +354,69 @@ function buildForm(car) {
     </div>
     <p class="form-error" id="carError" role="alert"></p>`;
   $('cancelEdit').addEventListener('click', () => { show('carsView'); loadCars(); });
+  $('decodeVinBtn').addEventListener('click', decodeVinIntoForm);
+}
+
+async function decodeVinIntoForm() {
+  const form = $('carForm');
+  const status = $('vinStatus');
+  const vin = (form.elements.vin.value || '').replace(/[\s-]/g, '').toUpperCase();
+  if (!vin) { status.textContent = 'Type or paste the VIN first, then decode.'; return; }
+  status.textContent = 'Decoding VIN…';
+  try {
+    const res = await fetch('/api/vin?vin=' + encodeURIComponent(vin));
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Could not decode that VIN.');
+    const drive = (d.driveType || '').toLowerCase();
+    const driveType = drive.includes('4wd') || drive.includes('4-wheel') || drive.includes('4x4') ? '4WD'
+      : drive.includes('awd') || drive.includes('all-wheel') ? 'AWD'
+      : drive.includes('fwd') || drive.includes('front') ? 'FWD'
+      : drive.includes('rwd') || drive.includes('rear') ? 'RWD' : '';
+    const body = (d.bodyClass || '').toLowerCase();
+    const bodyType = body.includes('pickup') ? 'Truck'
+      : body.includes('sport utility') || body.includes('suv') ? 'SUV'
+      : body.includes('sedan') ? 'Sedan'
+      : body.includes('coupe') ? 'Coupe'
+      : body.includes('hatchback') ? 'Hatchback'
+      : body.includes('van') || body.includes('minivan') ? 'Van'
+      : body.includes('convertible') ? 'Convertible'
+      : body.includes('wagon') ? 'Wagon' : (d.bodyClass || '');
+    const trans = (d.transmission || '').toLowerCase();
+    const transmission = trans.includes('automatic') ? 'Automatic'
+      : trans.includes('manual') ? 'Manual'
+      : trans.includes('cvt') ? 'CVT' : (d.transmission || '');
+    const fuel = (d.fuel || '').toLowerCase();
+    const fuelType = fuel.includes('diesel') ? 'Diesel'
+      : fuel.includes('electric') ? 'Electric'
+      : fuel.includes('hybrid') ? 'Hybrid'
+      : fuel.includes('gasoline') || fuel.includes('flex') ? 'Gasoline' : (d.fuel || '');
+    const values = {
+      year: d.year, make: d.make, model: d.model, trim: d.trim,
+      body_type: bodyType, fuel_type: fuelType, transmission,
+      drive_type: driveType, cylinders: d.engineCylinders,
+      engine_size: d.displacementL ? d.displacementL + 'L' : '',
+      doors: d.doors,
+    };
+    const labels = { year: 'Year', make: 'Make', model: 'Model', trim: 'Trim',
+      body_type: 'Body', fuel_type: 'Fuel', transmission: 'Transmission',
+      drive_type: 'Drive type', cylinders: 'Cylinders', engine_size: 'Engine size',
+      doors: 'Doors' };
+    const filled = [];
+    for (const [name, value] of Object.entries(values)) {
+      const el = form.elements[name];
+      if (!el || value == null || value === '') continue;
+      if (String(el.value || '').trim() !== '') continue; // never overwrite staff entries
+      el.value = value;
+      filled.push(labels[name]);
+    }
+    const label = [d.year, d.make, d.model, d.trim].filter(Boolean).join(' ');
+    status.textContent = filled.length
+      ? `Decoded: ${label}. Filled: ${filled.join(', ')}. Check them over, then save.`
+      : `Decoded: ${label}. Nothing filled — those fields already had values.`;
+    if (d.warning) status.textContent += ' ' + d.warning;
+  } catch (err) {
+    status.textContent = err.message || 'Could not decode that VIN.';
+  }
 }
 
 function openEdit(car) {

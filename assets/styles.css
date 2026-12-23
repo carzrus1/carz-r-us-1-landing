@@ -136,6 +136,10 @@
   .part-card .price{font-size:1.25rem;font-weight:900;color:var(--red)}
   .part-card .meta{color:var(--muted);font-size:.9rem}
   .parts-more{margin-top:20px}
+  .vin-search{margin-top:14px}
+  .vin-search input{text-transform:uppercase;letter-spacing:.5px}
+  .carpart-box{margin-top:22px;background:rgba(0,0,0,.18);border:1px dashed rgba(255,255,255,.55);border-radius:12px;padding:20px}
+  .carpart-box p{color:#ffd9db;margin:0 0 14px;max-width:65ch}
   .part-card button{margin-top:auto;align-self:flex-start;background:var(--ink);color:#fff;border:none;font:inherit;font-weight:800;padding:9px 16px;border-radius:6px;cursor:pointer;text-transform:uppercase;font-size:.8rem;letter-spacing:.5px}
   .order-box{background:rgba(0,0,0,.18);border:1px dashed rgba(255,255,255,.55);border-radius:12px;padding:26px;margin-top:34px}
   .order-box h3{font-size:1.3rem;margin-bottom:8px}

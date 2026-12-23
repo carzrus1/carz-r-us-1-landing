@@ -91,3 +91,26 @@
   the edited text. Post slugs must be unique (409 on clash); the UI
   warns before changing a published post's slug. Preview renders the
   exact customer HTML without saving.
+
+## VIN decoder + Car-Part.com handoff (2026-12-23)
+- `api/vin.js` proxies the free NHTSA vPIC DecodeVinValues service (no
+  key, $0); VINs are validated, never stored/logged server-side, and
+  responses are CDN-cached. Plain-language errors for bad VINs/outages.
+- Parts search (index.html): VIN input decodes the vehicle, shows it,
+  pre-fills year+model, and searches immediately if a part was already
+  typed. Text search unchanged.
+- Back office car form: "Decode VIN & Fill Empty Fields" fills year,
+  make, model, trim, body, fuel, transmission, drive type, cylinders,
+  engine size, doors — only into empty fields, never overwriting staff
+  entries; reports which fields were filled.
+- After a parts search (including no matches), a Car-Part.com box
+  offers to send the same year/model/part to Car-Part.com nationwide
+  yards via a POST replicating their homepage search form
+  (userDate/userModel/userPart/userLocation/userPreference/userZip,
+  ZIP 61721, new tab). Customer lands on Car-Part's variant-confirm
+  step, one click from results (direct-to-results links are impossible;
+  they need session/interchange tokens). Part keywords map to
+  Car-Part's part option texts; Silverado/F-150 map to their exact
+  model names, other models go as typed/decoded (non-interchange
+  results). Unmapped parts fall back to the Car-Part.com homepage.
+  Our own inventory results stay primary.
