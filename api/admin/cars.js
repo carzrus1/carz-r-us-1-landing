@@ -189,7 +189,7 @@ function aiRateOk(userId) {
 }
 async function aiDescription(car) {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
+  if (!key) return { error: 'no_key' };
   const lot = LOT_INFO[car.location] || LOT_INFO.armington;
   const prompt =
     'Write a used-car listing description for Carz R Us 1, a family-owned ' +
@@ -209,22 +209,28 @@ async function aiDescription(car) {
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.6, maxOutputTokens: 600 },
+          generationConfig: {
+            temperature: 0.6,
+            // Generous cap: flash models spend tokens "thinking" before
+            // writing, and a tight cap returns empty text.
+            maxOutputTokens: 2048,
+            thinkingConfig: { thinkingBudget: 0 },
+          },
         }),
         signal: AbortSignal.timeout(45000),
       });
     if (!r.ok) {
       console.error('Gemini description failed:', r.status);
-      return null;
+      return { error: `http_${r.status}` };
     }
     const data = await r.json();
     const text = data?.candidates?.[0]?.content?.parts
       ?.map(p => p.text || '').join('').trim();
-    if (!text || text.length < 80) return null;
+    if (!text || text.length < 80) return { error: 'empty' };
     return { text: text.slice(0, 4000), latency_ms: Date.now() - started };
   } catch (err) {
     console.error('Gemini description error:', err.message);
-    return null;
+    return { error: err.name === 'TimeoutError' ? 'timeout' : 'network' };
   }
 }
 
@@ -340,13 +346,14 @@ export default async function handler(req, res) {
       });
     }
     const ai = await aiDescription(car);
-    if (ai) {
+    if (ai && ai.text) {
       return res.status(200).json({
         description: ai.text, source: 'ai', latency_ms: ai.latency_ms,
       });
     }
     return res.status(200).json({
       description: templateDescription(car), source: 'template', latency_ms: null,
+      ai_error: ai ? ai.error : 'unknown',
     });
   }
 
