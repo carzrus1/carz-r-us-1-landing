@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Back Office — Carz R Us 1</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/admin.css?v=1">
+</head>
+<body>
+<header class="admin-header">
+  <div class="wrap header-row">
+    <div class="logo">Carz <span>R</span> Us 1 <small>Back Office</small></div>
+    <nav id="mainNav" hidden>
+      <button type="button" data-view="cars" class="nav-btn active">Cars</button>
+      <button type="button" data-view="users" class="nav-btn" id="usersNav" hidden>Staff Accounts</button>
+      <button type="button" data-view="password" class="nav-btn">My Password</button>
+      <a class="nav-btn" href="/" target="_blank" rel="noopener">View Website</a>
+      <button type="button" id="logoutBtn" class="nav-btn">Log Out</button>
+    </nav>
+  </div>
+  <div class="wrap who-row" id="whoRow" hidden></div>
+</header>
+
+<main class="wrap">
+  <div id="banner" class="banner" hidden></div>
+
+  <!-- Login -->
+  <section id="loginView" class="panel narrow" hidden>
+    <h1>Staff Login</h1>
+    <p class="sub">Log in to manage cars on the Carz R Us 1 website.</p>
+    <form id="loginForm">
+      <label>Email
+        <input type="email" id="loginEmail" autocomplete="username" required>
+      </label>
+      <label>Password
+        <input type="password" id="loginPassword" autocomplete="current-password" required>
+      </label>
+      <button class="btn big" type="submit" id="loginBtn">Log In</button>
+      <p class="form-error" id="loginError" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- One-time first-admin setup -->
+  <section id="setupView" class="panel narrow" hidden>
+    <h1>Set Up Your Back Office Login</h1>
+    <p class="sub">One-time setup for the owner account. Use the <strong>same password
+      as your carzrus1.com WordPress login</strong> so you only have one password to remember.
+      Your login email here will be <strong>cevat@carzrus1.com</strong>.</p>
+    <form id="setupForm">
+      <label>Email
+        <input type="email" value="cevat@carzrus1.com" autocomplete="username" readonly>
+      </label>
+      <label>Password (same as your WordPress password)
+        <input type="password" id="setupPassword" autocomplete="new-password" required minlength="8">
+      </label>
+      <label>Type it again
+        <input type="password" id="setupPassword2" autocomplete="new-password" required minlength="8">
+      </label>
+      <button class="btn big" type="submit" id="setupBtn">Create My Login</button>
+      <p class="form-error" id="setupError" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Change password -->
+  <section id="passwordView" class="panel narrow" hidden>
+    <h1 id="passwordHeading">Change My Password</h1>
+    <p class="sub" id="passwordSub">Pick a new password at least 10 characters long.</p>
+    <form id="passwordForm">
+      <label>Current password
+        <input type="password" id="currentPassword" autocomplete="current-password" required>
+      </label>
+      <label>New password
+        <input type="password" id="newPassword" autocomplete="new-password" required minlength="10">
+      </label>
+      <label>Type new password again
+        <input type="password" id="newPassword2" autocomplete="new-password" required minlength="10">
+      </label>
+      <button class="btn big" type="submit">Save New Password</button>
+      <p class="form-error" id="passwordError" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Cars -->
+  <section id="carsView" hidden>
+    <div class="counts" id="counts"></div>
+    <div class="toolbar">
+      <input type="search" id="searchBox" placeholder="Search stock #, make, model, VIN…">
+      <select id="statusFilter" aria-label="Status">
+        <option value="all">All statuses</option>
+        <option value="available">For sale</option>
+        <option value="draft">Drafts</option>
+        <option value="sold">Sold</option>
+        <option value="layaway">Layaway</option>
+        <option value="pending">Pending</option>
+        <option value="trashed">Trash</option>
+      </select>
+      <select id="locationFilter" aria-label="Location">
+        <option value="all">Both lots</option>
+        <option value="armington">Armington</option>
+        <option value="heyworth">Heyworth</option>
+      </select>
+      <select id="sortSelect" aria-label="Sort">
+        <option value="">Recently updated</option>
+        <option value="price_asc">Price: low to high</option>
+        <option value="price_desc">Price: high to low</option>
+        <option value="year_desc">Year: newest first</option>
+        <option value="year_asc">Year: oldest first</option>
+        <option value="miles_asc">Miles: low to high</option>
+        <option value="miles_desc">Miles: high to low</option>
+      </select>
+      <button class="btn" type="button" id="addCarBtn">+ Add a Car</button>
+    </div>
+    <p class="sub" id="carsSummary"></p>
+    <div class="table-wrap">
+      <table class="cars-table">
+        <thead>
+          <tr>
+            <th>Photo</th><th>Stock #</th><th>Car</th><th>Price</th>
+            <th>Miles</th><th>Lot</th><th>Status</th><th>Offer</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="carsBody"></tbody>
+      </table>
+    </div>
+    <p class="sub" id="carsEmpty" hidden>No cars match. Try a different search or filter.</p>
+  </section>
+
+  <!-- Car edit -->
+  <section id="editView" hidden>
+    <button type="button" class="link-btn" id="backToCars">← Back to cars</button>
+    <h1 id="editHeading">Add a Car</h1>
+    <div class="notice" id="managedNotice" hidden></div>
+    <form id="carForm"></form>
+    <div class="panel" id="photoPanel">
+      <h2>Photos</h2>
+      <p class="sub" id="photoHelp">The first photo is the main photo customers see first.
+        Use the arrows to reorder, ★ to make a photo the main one, ✕ to remove it.</p>
+      <div class="photo-grid" id="photoGrid"></div>
+      <label class="upload-label" id="uploadLabel">
+        <span class="btn dark">Upload Photos</span>
+        <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
+      </label>
+      <p class="sub" id="uploadStatus"></p>
+    </div>
+  </section>
+
+  <!-- Staff accounts -->
+  <section id="usersView" hidden>
+    <h1>Staff Accounts</h1>
+    <p class="sub">Admins can do everything, including staff accounts. Editors manage cars
+      (and pages/blog later). Sales manage cars (and leads later).
+      New accounts get a temporary password and must set their own at first login.</p>
+    <div class="table-wrap">
+      <table class="cars-table">
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+    </div>
+    <form id="userForm" class="panel">
+      <h2>Add a Staff Account</h2>
+      <div class="form-grid">
+        <label>Name <input type="text" id="userName" autocomplete="off"></label>
+        <label>Email <input type="email" id="userEmail" autocomplete="off" required></label>
+        <label>Role
+          <select id="userRole">
+            <option value="sales">Sales — cars</option>
+            <option value="editor">Editor — cars, pages/blog</option>
+            <option value="admin">Admin — everything</option>
+          </select>
+        </label>
+        <label>Temporary password (10+ characters)
+          <input type="text" id="userPassword" autocomplete="off" required minlength="10">
+        </label>
+      </div>
+      <button class="btn" type="submit">Create Account</button>
+      <p class="form-error" id="userError" role="alert"></p>
+    </form>
+  </section>
+</main>
+
+<footer class="admin-footer wrap">
+  Carz R Us 1 back office · Armington 309-392-2000 · Heyworth 309-557-0220
+</footer>
+<script src="/assets/admin.js?v=1"></script>
+</body>
+</html>

@@ -112,7 +112,10 @@ function renderDetail(el, v) {
     ['Year', v.year], ['Make', v.make], ['Model', v.model], ['Trim', v.trim],
     ['Mileage', v.mileage != null ? Number(v.mileage).toLocaleString('en-US') + ' miles' : null],
     ['Transmission', v.transmission], ['Body', v.body_type], ['Drive type', v.drive_type],
-    ['Engine', v.engine_size], ['Fuel', v.fuel_type], ['Color', v.color],
+    ['Engine', v.engine_size], ['Cylinders', v.cylinders],
+    ['Horsepower', v.horsepower], ['Fuel', v.fuel_type],
+    ['Color', v.color], ['Interior color', v.interior_color],
+    ['Doors', v.doors], ['Seats', v.seats], ['Condition', v.condition],
     ['Stock #', v.stock_number], ['VIN', v.vin],
   ].filter(([, val]) => val != null && val !== '');
   const table = document.createElement('table');
@@ -134,6 +137,20 @@ function renderDetail(el, v) {
   side.appendChild(call);
   layout.appendChild(side);
   el.appendChild(layout);
+
+  const featureLists = [
+    ['Features', v.features],
+    ['Safety features', v.safety_features],
+  ].filter(([, list]) => Array.isArray(list) && list.length);
+  for (const [heading, list] of featureLists) {
+    const fh = document.createElement('h2');
+    fh.textContent = heading;
+    fh.style.marginTop = '40px';
+    const fp = document.createElement('p');
+    fp.className = 'car-desc';
+    fp.textContent = list.join(' · ');
+    el.append(fh, fp);
+  }
 
   if (v.description) {
     const dh = document.createElement('h2');

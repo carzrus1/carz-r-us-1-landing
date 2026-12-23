@@ -2,6 +2,10 @@
 // Source of truth stays the current website: whatever is listed there is
 // "available" here, and anything that disappears there is marked sold.
 // Runs on a daily Vercel cron; can also be triggered manually.
+//
+// Back-office protection: any car edited in the back office is flagged
+// managed_in_backoffice and is skipped entirely here — never overwritten
+// and never auto-marked sold. Staff edits always win over the sync.
 
 const SOURCE = 'https://carzrus1.com/wp-json/vehica/v1/cars';
 
@@ -85,24 +89,39 @@ export default async function handler(req, res) {
   }
 
   const seen = new Set();
-  const vehicles = cars.map(c => toVehicle(c, seen));
+  const allVehicles = cars.map(c => toVehicle(c, seen));
 
-  const up = await fetch(`${url}/rest/v1/vehicles?on_conflict=stock_number`, {
+  // Which cars are managed in the back office? Those are hands-off.
+  let managedStocks = new Set();
+  const managedRes = await fetch(
+    `${url}/rest/v1/vehicles?managed_in_backoffice=eq.true&select=stock_number&limit=1000`,
+    { headers });
+  if (!managedRes.ok) {
+    console.error('Managed-cars lookup failed:', managedRes.status,
+      (await managedRes.text()).slice(0, 300));
+    return res.status(502).json({ error: 'Managed-cars lookup failed; sync aborted to protect back-office edits' });
+  }
+  managedStocks = new Set((await managedRes.json()).map(v => v.stock_number));
+  const vehicles = allVehicles.filter(v => !managedStocks.has(v.stock_number));
+  const skippedManaged = allVehicles.length - vehicles.length;
+
+  const up = vehicles.length ? await fetch(`${url}/rest/v1/vehicles?on_conflict=stock_number`, {
     method: 'POST',
     headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify(vehicles),
-  });
+  }) : { ok: true };
   if (!up.ok) {
     console.error('Vehicle upsert failed:', up.status, (await up.text()).slice(0, 300));
     return res.status(502).json({ error: 'Upsert failed', status: up.status });
   }
 
-  // Anything available here but no longer listed there has sold/gone.
+  // Anything available here but no longer listed there has sold/gone —
+  // except back-office-managed cars, which staff control by hand.
   let markedSold = null;
-  if (vehicles.length >= 50) {
-    const keep = vehicles.map(v => `"${v.stock_number.replace(/"/g, '')}"`).join(',');
+  if (allVehicles.length >= 50) {
+    const keep = allVehicles.map(v => `"${v.stock_number.replace(/"/g, '')}"`).join(',');
     const patch = await fetch(
-      `${url}/rest/v1/vehicles?status=eq.available&stock_number=not.in.(${encodeURIComponent(keep)})`,
+      `${url}/rest/v1/vehicles?status=eq.available&managed_in_backoffice=eq.false&deleted_at=is.null&stock_number=not.in.(${encodeURIComponent(keep)})`,
       {
         method: 'PATCH',
         headers: { ...headers, Prefer: 'return=representation' },
@@ -114,6 +133,7 @@ export default async function handler(req, res) {
 
   return res.status(200).json({
     synced: vehicles.length,
+    skippedManaged,
     heyworth: vehicles.filter(v => v.location === 'heyworth').length,
     armington: vehicles.filter(v => v.location === 'armington').length,
     withPhotos: vehicles.filter(v => v.photo_urls.length).length,

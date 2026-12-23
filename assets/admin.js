@@ -1,0 +1,629 @@
+// Carz R Us 1 back office. Talks only to /api/admin/* on this site;
+// the server checks login + role on every call.
+'use strict';
+
+const $ = id => document.getElementById(id);
+const money = n => n == null ? 'Call for price' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const titleOf = v => v.title || [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ') || 'Vehicle';
+const statusLabel = s => ({ available: 'For sale', draft: 'Draft', sold: 'Sold', trashed: 'Trash', layaway: 'Layaway', pending: 'Pending' }[s] || s);
+const derivedStatus = v => v.deleted_at ? 'trashed' : v.status;
+
+let me = null;
+let currentCar = null; // car being edited (null = adding)
+let carsCache = [];
+
+async function api(path, { method = 'GET', body } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json', 'X-Admin-Request': '1' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch { /* keep empty */ }
+  if (res.status === 401 && me) { showLogin(); }
+  if (!res.ok) {
+    const err = new Error(data.error || 'Something went wrong. Try again.');
+    err.code = data.code;
+    throw err;
+  }
+  return data;
+}
+
+function banner(message, kind = 'ok') {
+  const b = $('banner');
+  b.textContent = message;
+  b.className = 'banner ' + kind;
+  b.hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  clearTimeout(banner.timer);
+  banner.timer = setTimeout(() => { b.hidden = true; }, 8000);
+}
+
+function show(view) {
+  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'usersView']) {
+    $(id).hidden = id !== view;
+  }
+  document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
+    btn.classList.toggle('active',
+      btn.dataset.view === view.replace('View', '') ||
+      (view === 'editView' && btn.dataset.view === 'cars'));
+  });
+}
+
+function showLogin() {
+  me = null;
+  $('mainNav').hidden = true;
+  $('whoRow').hidden = true;
+  show('loginView');
+}
+
+function showApp() {
+  $('mainNav').hidden = false;
+  $('whoRow').hidden = false;
+  $('whoRow').textContent =
+    `Logged in as ${me.display_name || me.email} (${me.role})`;
+  $('usersNav').hidden = me.role !== 'admin';
+  if (me.must_change_password) {
+    $('passwordHeading').textContent = 'Set Your New Password';
+    $('passwordSub').textContent =
+      'You logged in with a temporary password. Set your own password to continue.';
+    show('passwordView');
+  } else {
+    show('carsView');
+    loadCars();
+  }
+}
+
+// ---------- Login / password ----------
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('loginError').textContent = '';
+  $('loginBtn').disabled = true;
+  try {
+    const { user } = await api('/api/admin/auth', {
+      method: 'POST',
+      body: { action: 'login', email: $('loginEmail').value, password: $('loginPassword').value },
+    });
+    me = user;
+    $('loginPassword').value = '';
+    showApp();
+  } catch (err) {
+    $('loginError').textContent = err.message;
+  } finally {
+    $('loginBtn').disabled = false;
+  }
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  try { await api('/api/admin/auth', { method: 'POST', body: { action: 'logout' } }); } catch { /* still log out locally */ }
+  showLogin();
+});
+
+$('passwordForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('passwordError').textContent = '';
+  if ($('newPassword').value !== $('newPassword2').value) {
+    $('passwordError').textContent = 'The two new passwords do not match.';
+    return;
+  }
+  try {
+    await api('/api/admin/auth', {
+      method: 'POST',
+      body: {
+        action: 'change-password',
+        current_password: $('currentPassword').value,
+        new_password: $('newPassword').value,
+      },
+    });
+    me.must_change_password = false;
+    $('passwordForm').reset();
+    banner('Password saved. You are all set.');
+    showApp();
+  } catch (err) {
+    $('passwordError').textContent = err.message;
+  }
+});
+
+document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (me && me.must_change_password) { show('passwordView'); return; }
+    const view = btn.dataset.view;
+    if (view === 'cars') { show('carsView'); loadCars(); }
+    if (view === 'users') { show('usersView'); loadUsers(); }
+    if (view === 'password') {
+      $('passwordHeading').textContent = 'Change My Password';
+      $('passwordSub').textContent = 'Pick a new password at least 10 characters long.';
+      show('passwordView');
+    }
+  });
+});
+
+// ---------- Cars list ----------
+async function loadCars() {
+  const params = new URLSearchParams({
+    status: $('statusFilter').value,
+    location: $('locationFilter').value,
+    q: $('searchBox').value.trim(),
+    sort: $('sortSelect').value,
+  });
+  try {
+    const { cars, counts } = await api('/api/admin/cars?' + params);
+    carsCache = cars;
+    renderCounts(counts);
+    renderCars(cars);
+  } catch (err) {
+    if (me) banner(err.message, 'err');
+  }
+}
+
+function renderCounts(c) {
+  const cards = [
+    ['available', c.available, 'For sale'],
+    ['draft', c.draft, 'Drafts'],
+    ['sold', c.sold, 'Sold'],
+    ['trashed', c.trashed, 'Trash'],
+    ['armington', c.armington, 'Armington lot'],
+    ['heyworth', c.heyworth, 'Heyworth lot'],
+  ];
+  $('counts').innerHTML = cards.map(([key, n, label]) =>
+    `<button type="button" class="count-card" data-count="${key}"><strong>${n}</strong><span>${label}</span></button>`
+  ).join('');
+  document.querySelectorAll('[data-count]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.count;
+      if (key === 'armington' || key === 'heyworth') {
+        $('locationFilter').value = key;
+        $('statusFilter').value = 'all';
+      } else {
+        $('statusFilter').value = key;
+        $('locationFilter').value = 'all';
+      }
+      loadCars();
+    });
+  });
+}
+
+function renderCars(cars) {
+  $('carsSummary').textContent = cars.length === 1 ? '1 car' : `${cars.length} cars`;
+  $('carsEmpty').hidden = cars.length > 0;
+  $('carsBody').innerHTML = cars.map(v => {
+    const status = derivedStatus(v);
+    const photo = (v.photo_urls || [])[0];
+    const actions = [
+      `<button class="btn small" data-act="edit" data-id="${v.id}">Edit</button>`,
+    ];
+    if (status === 'available' || status === 'draft') {
+      actions.push(`<button class="btn small dark" data-act="mark_sold" data-id="${v.id}">Mark Sold</button>`);
+    }
+    if (status === 'draft' || status === 'sold') {
+      actions.push(`<button class="btn small dark" data-act="publish" data-id="${v.id}">Publish</button>`);
+    }
+    if (status !== 'trashed') {
+      actions.push(`<button class="btn small ghost" data-act="trash" data-id="${v.id}">Trash</button>`);
+    } else {
+      actions.push(`<button class="btn small dark" data-act="restore" data-id="${v.id}">Restore</button>`);
+      if (me.role === 'admin') {
+        actions.push(`<button class="btn small ghost" data-act="delete_permanent" data-id="${v.id}">Delete Forever</button>`);
+      }
+    }
+    return `<tr>
+      <td>${photo ? `<img class="thumb" src="${esc(photo)}" alt="" loading="lazy">` : '<div class="thumb-none">🚗</div>'}</td>
+      <td class="stock-cell">${esc(v.stock_number || '—')}</td>
+      <td><div class="car-name">${esc(titleOf(v))}${v.featured ? ' ★' : ''}</div>
+          <div class="car-sub">${esc([v.body_type, v.color, v.transmission].filter(Boolean).join(' · '))}
+          <span class="pill ${v.managed_in_backoffice ? 'managed' : 'synced'}">${v.managed_in_backoffice ? 'Back office' : 'Synced'}</span></div></td>
+      <td class="price-cell">${money(v.price)}</td>
+      <td>${v.mileage != null ? Number(v.mileage).toLocaleString('en-US') : '—'}</td>
+      <td>${v.location === 'heyworth' ? 'Heyworth' : 'Armington'}</td>
+      <td><span class="pill ${status}">${statusLabel(status)}</span></td>
+      <td>${v.offer_type ? `<span class="pill offer">${esc(v.offer_type)}</span>` : '—'}</td>
+      <td><div class="row-actions">${actions.join('')}</div></td>
+    </tr>`;
+  }).join('');
+}
+
+$('carsBody').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+  const car = carsCache.find(v => String(v.id) === String(id));
+  if (act === 'edit') { openEdit(car); return; }
+  const confirms = {
+    mark_sold: `Mark ${titleOf(car)} (stock #${car.stock_number}) as SOLD?`,
+    trash: `Move ${titleOf(car)} (stock #${car.stock_number}) to the trash? It will come off the website. You can restore it later.`,
+    delete_permanent: `Permanently delete ${titleOf(car)} (stock #${car.stock_number}) and its uploaded photos? This cannot be undone.`,
+  };
+  if (confirms[act] && !confirm(confirms[act])) return;
+  btn.disabled = true;
+  try {
+    await api('/api/admin/cars', { method: 'POST', body: { id, action: act } });
+    banner(act === 'delete_permanent' ? 'Car deleted.' : 'Saved.');
+    loadCars();
+  } catch (err) {
+    banner(err.message, 'err');
+    btn.disabled = false;
+  }
+});
+
+let searchTimer;
+$('searchBox').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadCars, 300);
+});
+for (const id of ['statusFilter', 'locationFilter', 'sortSelect']) {
+  $(id).addEventListener('change', loadCars);
+}
+$('addCarBtn').addEventListener('click', () => openEdit(null));
+$('backToCars').addEventListener('click', () => { show('carsView'); loadCars(); });
+
+// ---------- Car form ----------
+const FIELDS = [
+  { section: 'The Basics', fields: [
+    ['stock_number', 'Stock # *', 'text'],
+    ['year', 'Year', 'number'],
+    ['make', 'Make', 'text'],
+    ['model', 'Model', 'text'],
+    ['trim', 'Trim', 'text'],
+    ['title', 'Listing title (blank = year make model trim)', 'text', 'wide'],
+    ['location', 'Located at', 'select', '', [['armington', 'Armington'], ['heyworth', 'Heyworth']]],
+    ['status', 'Status', 'select', '', [['draft', 'Draft — not on website'], ['available', 'For sale — on website'], ['sold', 'Sold'], ['layaway', 'Layaway'], ['pending', 'Pending']]],
+    ['featured', 'Featured car ★', 'checkbox'],
+    ['offer_type', 'Offer type', 'select', '', [['', 'None'], ['Special', 'Special'], ['Reduced', 'Reduced'], ['Must Go', 'Must Go'], ['Sold', 'Sold']]],
+  ]},
+  { section: 'Price & Miles', fields: [
+    ['price', 'Price ($)', 'number'],
+    ['price_type', 'Price type (e.g. Cash price)', 'text'],
+    ['mileage', 'Mileage', 'number'],
+    ['vin', 'VIN', 'text'],
+  ]},
+  { section: 'Specs', fields: [
+    ['body_type', 'Body (SUV, Truck, Sedan…)', 'text'],
+    ['vehicle_type', 'Type', 'text'],
+    ['condition', 'Condition', 'select', '', [['', '—'], ['Used', 'Used'], ['New', 'New'], ['Certified', 'Certified']]],
+    ['fuel_type', 'Fuel', 'text'],
+    ['transmission', 'Transmission', 'text'],
+    ['drive_type', 'Drive type (FWD, AWD, 4WD…)', 'text'],
+    ['cylinders', 'Cylinders', 'text'],
+    ['engine_size', 'Engine size', 'text'],
+    ['horsepower', 'Horsepower', 'number'],
+    ['color', 'Color', 'text'],
+    ['interior_color', 'Interior color', 'text'],
+    ['doors', 'Doors', 'number'],
+    ['seats', 'Seats', 'number'],
+  ]},
+  { section: 'Features & Description', fields: [
+    ['features', 'Features (one per line)', 'textarea', 'wide'],
+    ['safety_features', 'Safety features (one per line)', 'textarea', 'wide'],
+    ['description', 'Description', 'textarea', 'wide'],
+  ]},
+];
+
+function buildForm(car) {
+  const form = $('carForm');
+  form.innerHTML = FIELDS.map(group => `
+    <fieldset><legend>${group.section}</legend><div class="form-grid">
+      ${group.fields.map(([name, label, type, cls, options]) => {
+        const value = car ? car[name] : null;
+        if (type === 'select') {
+          return `<label class="${cls || ''}">${label}
+            <select name="${name}">${options.map(([v, l]) =>
+              `<option value="${esc(v)}" ${String(value ?? '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+            </select></label>`;
+        }
+        if (type === 'checkbox') {
+          return `<label class="check-row ${cls || ''}">
+            <input type="checkbox" name="${name}" ${value ? 'checked' : ''}> ${label}</label>`;
+        }
+        if (type === 'textarea') {
+          const text = Array.isArray(value) ? value.join('\n') : (value ?? '');
+          return `<label class="${cls || ''}">${label}
+            <textarea name="${name}">${esc(text)}</textarea></label>`;
+        }
+        return `<label class="${cls || ''}">${label}
+          <input type="${type}" name="${name}" value="${esc(value ?? '')}" ${name === 'stock_number' ? 'required' : ''}>
+        </label>`;
+      }).join('')}
+    </div></fieldset>`).join('') + `
+    <div class="save-row">
+      <button class="btn" type="submit" data-save="publish">Save &amp; Publish</button>
+      <button class="btn dark" type="submit" data-save="draft">Save as Draft</button>
+      <button class="btn ghost" type="button" id="cancelEdit">Cancel</button>
+    </div>
+    <p class="form-error" id="carError" role="alert"></p>`;
+  $('cancelEdit').addEventListener('click', () => { show('carsView'); loadCars(); });
+}
+
+function openEdit(car) {
+  currentCar = car;
+  $('editHeading').textContent = car
+    ? `Edit ${titleOf(car)} — Stock #${car.stock_number || ''}`
+    : 'Add a Car';
+  const notice = $('managedNotice');
+  if (car && !car.managed_in_backoffice) {
+    notice.textContent =
+      'This car came from the daily website sync. When you save it here, the back office ' +
+      'takes over this car: the sync will stop overwriting it and will not mark it sold on its own.';
+    notice.hidden = false;
+  } else if (car) {
+    notice.textContent =
+      'This car is managed in the back office. The daily sync leaves it alone — ' +
+      'mark it sold here when it sells.';
+    notice.hidden = false;
+  } else {
+    notice.hidden = true;
+  }
+  buildForm(car);
+  renderPhotos();
+  show('editView');
+  window.scrollTo({ top: 0 });
+}
+
+$('carForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const saveAs = e.submitter && e.submitter.dataset.save;
+  const data = {};
+  for (const group of FIELDS) {
+    for (const [name, , type] of group.fields) {
+      const el = e.target.elements[name];
+      if (!el) continue;
+      data[name] = type === 'checkbox' ? el.checked : el.value;
+    }
+  }
+  if (saveAs === 'publish' && data.status === 'draft') data.status = 'available';
+  if (saveAs === 'draft') data.status = 'draft';
+  $('carError').textContent = '';
+  try {
+    let result;
+    if (currentCar) {
+      result = await api('/api/admin/cars', {
+        method: 'PUT', body: { id: currentCar.id, ...data },
+      });
+      banner('Car saved.');
+    } else {
+      result = await api('/api/admin/cars', { method: 'POST', body: data });
+      banner('Car added. Now you can upload its photos below.');
+    }
+    currentCar = result.car;
+    $('editHeading').textContent =
+      `Edit ${titleOf(currentCar)} — Stock #${currentCar.stock_number || ''}`;
+    buildForm(currentCar);
+    renderPhotos();
+  } catch (err) {
+    $('carError').textContent = err.message;
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }
+});
+
+// ---------- Photos ----------
+function renderPhotos() {
+  const grid = $('photoGrid');
+  const photos = currentCar ? (currentCar.photo_urls || []) : [];
+  $('uploadLabel').style.display = currentCar ? '' : 'none';
+  $('photoHelp').textContent = currentCar
+    ? 'The first photo is the main photo customers see first. Use the arrows to reorder, ★ to make a photo the main one, ✕ to remove it.'
+    : 'Save the car first, then come back here to upload photos.';
+  grid.innerHTML = photos.map((url, i) => `
+    <div class="photo-card">
+      ${i === 0 ? '<div class="main-badge">Main photo</div>' : ''}
+      <img src="${esc(url)}" alt="" loading="lazy">
+      <div class="photo-tools">
+        <button type="button" data-photo="left" data-i="${i}" title="Move left" ${i === 0 ? 'disabled' : ''}>←</button>
+        <button type="button" data-photo="main" data-i="${i}" title="Make main photo">★</button>
+        <button type="button" data-photo="right" data-i="${i}" title="Move right" ${i === photos.length - 1 ? 'disabled' : ''}>→</button>
+        <button type="button" data-photo="delete" data-i="${i}" title="Remove photo">✕</button>
+      </div>
+    </div>`).join('') || '<p class="sub">No photos yet.</p>';
+}
+
+$('photoGrid').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-photo]');
+  if (!btn || !currentCar) return;
+  const i = Number(btn.dataset.i);
+  const photos = [...(currentCar.photo_urls || [])];
+  const act = btn.dataset.photo;
+  try {
+    if (act === 'delete') {
+      if (!confirm('Remove this photo from the car?')) return;
+      const { car } = await api('/api/admin/cars', {
+        method: 'POST', body: { id: currentCar.id, action: 'photo_delete', url: photos[i] },
+      });
+      currentCar = car;
+    } else {
+      if (act === 'left') [photos[i - 1], photos[i]] = [photos[i], photos[i - 1]];
+      if (act === 'right') [photos[i + 1], photos[i]] = [photos[i], photos[i + 1]];
+      if (act === 'main') photos.unshift(photos.splice(i, 1)[0]);
+      const { car } = await api('/api/admin/cars', {
+        method: 'POST', body: { id: currentCar.id, action: 'photo_order', photo_urls: photos },
+      });
+      currentCar = car;
+    }
+    renderPhotos();
+  } catch (err) {
+    banner(err.message, 'err');
+  }
+});
+
+// Resize/compress in the browser so uploads are fast and storage stays small.
+function preparePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const max = 1600;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => {
+        if (!blob) return reject(new Error('Could not read that photo.'));
+        const reader = new FileReader();
+        reader.onload = () => resolve({
+          content_type: 'image/jpeg',
+          data_base64: String(reader.result).split(',')[1],
+        });
+        reader.onerror = () => reject(new Error('Could not read that photo.'));
+        reader.readAsDataURL(blob);
+      }, 'image/jpeg', 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error(`Could not read ${file.name}.`)); };
+    img.src = objectUrl;
+  });
+}
+
+$('photoInput').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length || !currentCar) return;
+  let done = 0;
+  for (const file of files) {
+    $('uploadStatus').textContent = `Uploading photo ${done + 1} of ${files.length}…`;
+    try {
+      const prepared = await preparePhoto(file);
+      const { car } = await api('/api/admin/photos', {
+        method: 'POST',
+        body: { vehicle_id: currentCar.id, filename: file.name, ...prepared },
+      });
+      currentCar = car;
+      done++;
+      renderPhotos();
+    } catch (err) {
+      banner(`${file.name}: ${err.message}`, 'err');
+      break;
+    }
+  }
+  $('uploadStatus').textContent = done
+    ? `${done} photo${done === 1 ? '' : 's'} uploaded.`
+    : '';
+});
+
+// ---------- Staff accounts ----------
+async function loadUsers() {
+  try {
+    const { users } = await api('/api/admin/users');
+    $('usersBody').innerHTML = users.map(u => `
+      <tr>
+        <td class="car-name">${esc(u.display_name || '—')}</td>
+        <td>${esc(u.email)}</td>
+        <td>
+          <select data-user-role="${u.id}" ${u.id === me.id ? 'disabled' : ''}>
+            ${['admin', 'editor', 'sales'].map(r =>
+              `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+          </select>
+        </td>
+        <td>${u.is_active
+          ? '<span class="pill available">Active</span>'
+          : '<span class="pill trashed">Off</span>'}
+          ${u.must_change_password ? ' <span class="pill pending">Temp password</span>' : ''}</td>
+        <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
+        <td><div class="row-actions">
+          <button class="btn small dark" data-user-act="reset" data-id="${u.id}">Reset Password</button>
+          ${u.id !== me.id ? `<button class="btn small ghost" data-user-act="toggle" data-id="${u.id}" data-active="${u.is_active}">${u.is_active ? 'Turn Off' : 'Turn On'}</button>` : ''}
+        </div></td>
+      </tr>`).join('');
+  } catch (err) {
+    banner(err.message, 'err');
+  }
+}
+
+$('usersBody').addEventListener('change', async e => {
+  const select = e.target.closest('select[data-user-role]');
+  if (!select) return;
+  try {
+    await api('/api/admin/users', {
+      method: 'PATCH', body: { id: select.dataset.userRole, role: select.value },
+    });
+    banner('Role saved.');
+    loadUsers();
+  } catch (err) {
+    banner(err.message, 'err');
+    loadUsers();
+  }
+});
+
+$('usersBody').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-user-act]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  try {
+    if (btn.dataset.userAct === 'reset') {
+      const password = prompt('Type a temporary password for this person (10+ characters).\nThey will set their own password at next login.');
+      if (!password) return;
+      await api('/api/admin/users', { method: 'PATCH', body: { id, reset_password: password } });
+      banner('Temporary password set. Give it to them in person.');
+    } else if (btn.dataset.userAct === 'toggle') {
+      const turnOn = btn.dataset.active !== 'true';
+      await api('/api/admin/users', { method: 'PATCH', body: { id, is_active: turnOn } });
+      banner(turnOn ? 'Account turned on.' : 'Account turned off.');
+    }
+    loadUsers();
+  } catch (err) {
+    banner(err.message, 'err');
+  }
+});
+
+$('userForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('userError').textContent = '';
+  try {
+    await api('/api/admin/users', {
+      method: 'POST',
+      body: {
+        display_name: $('userName').value,
+        email: $('userEmail').value,
+        role: $('userRole').value,
+        password: $('userPassword').value,
+      },
+    });
+    e.target.reset();
+    banner('Staff account created. Give them the temporary password in person.');
+    loadUsers();
+  } catch (err) {
+    $('userError').textContent = err.message;
+  }
+});
+
+// ---------- One-time setup ----------
+const setupToken = new URLSearchParams(location.search).get('setup');
+$('setupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('setupError').textContent = '';
+  if ($('setupPassword').value !== $('setupPassword2').value) {
+    $('setupError').textContent = 'The two passwords do not match.';
+    return;
+  }
+  $('setupBtn').disabled = true;
+  try {
+    const { user } = await api('/api/admin/auth', {
+      method: 'POST',
+      body: { action: 'setup', token: setupToken, password: $('setupPassword').value },
+    });
+    me = user;
+    history.replaceState(null, '', '/admin');
+    banner('Your back office login is ready. Welcome, Cevat.');
+    showApp();
+  } catch (err) {
+    $('setupError').textContent = err.message;
+  } finally {
+    $('setupBtn').disabled = false;
+  }
+});
+
+// ---------- Boot ----------
+(async () => {
+  if (setupToken) {
+    $('mainNav').hidden = true;
+    show('setupView');
+    return;
+  }
+  try {
+    const { user } = await api('/api/admin/auth');
+    me = user;
+    showApp();
+  } catch {
+    showLogin();
+  }
+})();

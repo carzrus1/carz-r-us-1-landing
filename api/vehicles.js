@@ -11,8 +11,10 @@ export default async function handler(req, res) {
 
   const stock = req.query && req.query.stock;
   const params = new URLSearchParams({
-    select: 'stock_number,year,make,model,trim,price,mileage,location,status,photo_urls,description,created_at,title,vin,transmission,drive_type,fuel_type,engine_size,color,body_type,vehicle_type,offer_type,source_url',
+    select: 'stock_number,year,make,model,trim,price,price_type,mileage,location,status,photo_urls,description,created_at,title,vin,transmission,drive_type,fuel_type,engine_size,color,interior_color,body_type,vehicle_type,condition,cylinders,horsepower,doors,seats,offer_type,featured,features,safety_features,source_url',
+    // Only published cars are public: never drafts, never trashed cars.
     status: req.query && req.query.sold ? 'eq.sold' : 'eq.available',
+    deleted_at: 'is.null',
     order: 'created_at.desc',
     limit: stock ? '1' : '200',
     ...(stock ? { stock_number: `eq.${stock}` } : {}),
