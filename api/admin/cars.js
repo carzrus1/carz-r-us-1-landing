@@ -217,7 +217,7 @@ async function aiDescription(car) {
             thinkingConfig: { thinkingBudget: 0 },
           },
         }),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(52000),
       });
     if (!r.ok) {
       console.error('Gemini description failed:', r.status);

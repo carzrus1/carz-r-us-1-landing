@@ -121,7 +121,7 @@
 - AI description writer: "Write Description with AI" in the car form
   (POST /api/admin/cars {action:'ai_description'} — no new function, the
   Hobby 12-function ceiling is reached). Gemini free tier
-  (gemini-flash-latest, 45s timeout, function maxDuration 60) drafts from
+  (gemini-flash-latest, 52s timeout, function maxDuration 60) drafts from
   the car's specs in the shop's voice, facts only; any timeout/error/
   quota falls back instantly to a template draft built from the same
   specs, so staff always get usable text. Draft lands in the form for
