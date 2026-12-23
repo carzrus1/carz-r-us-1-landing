@@ -1,6 +1,12 @@
 // Back-office Cars management. All roles (admin/editor/sales) can work
 // cars; permanent delete is admin-only. Editing any car flips it to
 // managed_in_backoffice so the daily Vehica sync never overwrites it.
+//
+// Automation batch 1 (2026-12-23) also lives here, because the Hobby
+// plan's 12-function ceiling forbids new api files:
+//  - POST {action:'ai_description', car:{...}} AI/template description draft
+//  - GET ?demand=1  no-match parts demand summary (all roles)
+//  - stale-car age (first_seen_at) in list + counts + stale60/stale90 filter
 
 import {
   db, requireAuth, readBody, csrfOk, cleanText, cleanInt, cleanMoney, cleanList,
@@ -14,7 +20,7 @@ const CAR_FIELDS = [
   'interior_color', 'body_type', 'vehicle_type', 'condition', 'cylinders',
   'horsepower', 'doors', 'seats', 'offer_type', 'featured', 'features',
   'safety_features', 'managed_in_backoffice', 'deleted_at', 'prev_status',
-  'source_url', 'created_at', 'updated_at',
+  'source_url', 'created_at', 'updated_at', 'first_seen_at',
 ].join(',');
 
 const STATUSES = ['available', 'draft', 'sold', 'layaway', 'pending'];
@@ -96,12 +102,170 @@ async function deleteStoragePhoto(url) {
   }
 }
 
+
+// ---- Stale cars: days since first seen, available cars only ----
+function daysOnLot(car) {
+  if (!car.first_seen_at) return null;
+  const ms = Date.now() - new Date(car.first_seen_at).getTime();
+  return Math.max(0, Math.floor(ms / 86400000));
+}
+function staleInfo(car) {
+  const days = daysOnLot(car);
+  const available = !car.deleted_at && car.status === 'available';
+  const level = !available || days == null ? null
+    : days >= 90 ? 'stale90' : days >= 60 ? 'stale60' : null;
+  let suggestion = null;
+  if (level && car.price) {
+    const pct = level === 'stale90' ? 0.10 : 0.05;
+    const tryPrice = Math.max(1, Math.round(car.price * (1 - pct) / 5) * 5 - 1);
+    suggestion = `On the lot ${days} days. Consider featuring it, or a price ` +
+      `drop toward $${tryPrice.toLocaleString('en-US')} (about ${pct * 100}% off). ` +
+      'Suggestion only — nothing changes until you edit the car.';
+  } else if (level) {
+    suggestion = `On the lot ${days} days. Consider featuring it or reviewing the price.`;
+  }
+  return { days_on_lot: days, stale_level: level, stale_suggestion: suggestion };
+}
+
+// ---- AI description writer (Gemini free tier + template fallback) ----
+const LOT_INFO = {
+  armington: { name: 'Armington', phone: '309-392-2000' },
+  heyworth: { name: 'Heyworth', phone: '309-557-0220' },
+};
+function specLines(car) {
+  const rows = [
+    ['Year/make/model/trim', [car.year, car.make, car.model, car.trim].filter(Boolean).join(' ')],
+    ['Price', car.price ? `$${Number(car.price).toLocaleString('en-US')}` : null],
+    ['Mileage', car.mileage ? `${Number(car.mileage).toLocaleString('en-US')} miles` : null],
+    ['Body', car.body_type], ['Color', car.color],
+    ['Interior color', car.interior_color],
+    ['Engine', [car.engine_size, car.cylinders ? `${car.cylinders}-cylinder` : null].filter(Boolean).join(' ')],
+    ['Transmission', car.transmission], ['Drive type', car.drive_type],
+    ['Fuel', car.fuel_type], ['Doors', car.doors], ['Seats', car.seats],
+    ['Condition', car.condition], ['Stock #', car.stock_number],
+    ['Features', (car.features || []).join(', ')],
+    ['Safety features', (car.safety_features || []).join(', ')],
+  ];
+  return rows.filter(([, v]) => v != null && String(v).trim() !== '')
+    .map(([k, v]) => `${k}: ${v}`);
+}
+function templateDescription(car) {
+  const lot = LOT_INFO[car.location] || LOT_INFO.armington;
+  const name = [car.year, car.make, car.model, car.trim].filter(Boolean).join(' ') || 'This vehicle';
+  const bits = [];
+  if (car.mileage) bits.push(`${Number(car.mileage).toLocaleString('en-US')} miles`);
+  if (car.color) bits.push(`${car.color} outside`);
+  if (car.engine_size || car.cylinders) {
+    bits.push([car.engine_size, car.cylinders ? `${car.cylinders}-cylinder` : null]
+      .filter(Boolean).join(' ') + ' engine');
+  }
+  if (car.transmission) bits.push(`${car.transmission} transmission`);
+  if (car.drive_type) bits.push(car.drive_type);
+  if (car.fuel_type) bits.push(car.fuel_type);
+  const priceBit = car.price
+    ? ` Priced at $${Number(car.price).toLocaleString('en-US')} — wholesale pricing to the public, cash-and-carry.`
+    : ' Call for our wholesale-to-the-public cash price.';
+  const features = [...(car.features || []), ...(car.safety_features || [])];
+  const featureBit = features.length
+    ? `\n\nEquipped with ${features.slice(0, 8).join(', ')}.`
+    : '';
+  return `${name} for sale at Carz R Us 1 in ${lot.name}, family owned since 1997.` +
+    (bits.length ? ` It shows ${bits.join(', ')}.` : '') +
+    `${priceBit}${featureBit}` +
+    `\n\nStock #${car.stock_number || '—'}. Prices and availability change ` +
+    `frequently, so call the ${lot.name} lot at ${lot.phone} to confirm it is ` +
+    'still here and come take a look.';
+}
+// Simple per-instance rate limit (serverless instances are ephemeral, so
+// this is a courtesy brake on accidental hammering, not a hard quota).
+const aiCalls = new Map();
+function aiRateOk(userId) {
+  const now = Date.now();
+  const hits = (aiCalls.get(userId) || []).filter(t => now - t < 3600000);
+  if (hits.length >= 20) return false;
+  hits.push(now);
+  aiCalls.set(userId, hits);
+  return true;
+}
+async function aiDescription(car) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const lot = LOT_INFO[car.location] || LOT_INFO.armington;
+  const prompt =
+    'Write a used-car listing description for Carz R Us 1, a family-owned ' +
+    'Illinois dealership (since 1997) selling at wholesale prices to the ' +
+    'public, cash-and-carry. Voice: plain-spoken, honest, no hype. ' +
+    'Rules: use ONLY the facts below — never invent condition, history, ' +
+    'warranty, financing, or equipment. 110-170 words, 2-3 short ' +
+    'paragraphs, no headings, no bullet lists, no emojis. End by inviting ' +
+    `the reader to call the ${lot.name} lot at ${lot.phone} to confirm ` +
+    'availability. Facts:\n' + specLines(car).join('\n');
+  const started = Date.now();
+  try {
+    const r = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.6, maxOutputTokens: 600 },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+    if (!r.ok) {
+      console.error('Gemini description failed:', r.status);
+      return null;
+    }
+    const data = await r.json();
+    const text = data?.candidates?.[0]?.content?.parts
+      ?.map(p => p.text || '').join('').trim();
+    if (!text || text.length < 80) return null;
+    return { text: text.slice(0, 4000), latency_ms: Date.now() - started };
+  } catch (err) {
+    console.error('Gemini description error:', err.message);
+    return null;
+  }
+}
+
+export const config = { maxDuration: 60 };
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const user = await requireAuth(req, res, { roles: ['admin', 'editor', 'sales'] });
   if (!user) return;
 
   if (req.method === 'GET') {
+    if (req.query && req.query.demand) {
+      const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
+      const { ok, data } = await db(
+        `parts_demand_log?created_at=gte.${since30}` +
+        '&select=query,year,terms,result_count,created_at&order=created_at.desc&limit=5000');
+      if (!ok || !Array.isArray(data)) {
+        return res.status(502).json({ error: 'Could not load parts demand. Try again.' });
+      }
+      const since7 = Date.now() - 7 * 86400000;
+      const tally = rows => {
+        const map = new Map();
+        for (const r of rows) {
+          const key = r.query;
+          const cur = map.get(key) || { query: key, year: r.year, count: 0, last_at: r.created_at };
+          cur.count++;
+          if (r.created_at > cur.last_at) cur.last_at = r.created_at;
+          map.set(key, cur);
+        }
+        return [...map.values()].sort((a, b) => b.count - a.count || b.last_at.localeCompare(a.last_at));
+      };
+      return res.status(200).json({
+        demand: {
+          total_30d: data.length,
+          total_7d: data.filter(r => new Date(r.created_at).getTime() >= since7).length,
+          top_30d: tally(data).slice(0, 25),
+          top_7d: tally(data.filter(r => new Date(r.created_at).getTime() >= since7)).slice(0, 25),
+          recent: data.slice(0, 50),
+        },
+      });
+    }
     if (req.query && req.query.id) {
       const car = await getCar(req.query.id);
       if (!car) return res.status(404).json({ error: 'Car not found.' });
@@ -113,17 +277,26 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'Could not load cars. Try again.' });
     }
     const counts = { available: 0, draft: 0, sold: 0, trashed: 0, layaway: 0, pending: 0,
-      armington: 0, heyworth: 0, total: data.length };
+      armington: 0, heyworth: 0, stale60: 0, stale90: 0, total: data.length };
     for (const car of data) {
       const s = derivedStatus(car);
       if (counts[s] !== undefined) counts[s]++;
       if (!car.deleted_at && counts[car.location] !== undefined) counts[car.location]++;
+      const stale = staleInfo(car).stale_level;
+      if (stale === 'stale60') counts.stale60++;
+      if (stale === 'stale90') { counts.stale60++; counts.stale90++; }
     }
     let cars = data;
     const status = req.query && req.query.status;
     const location = req.query && req.query.location;
     const q = String((req.query && req.query.q) || '').trim().toLowerCase();
-    if (status && status !== 'all') cars = cars.filter(c => derivedStatus(c) === status);
+    if (status === 'stale60' || status === 'stale90') {
+      const min = status === 'stale90' ? 90 : 60;
+      cars = cars.filter(c => !c.deleted_at && c.status === 'available' &&
+        (daysOnLot(c) ?? -1) >= min);
+    } else if (status && status !== 'all') {
+      cars = cars.filter(c => derivedStatus(c) === status);
+    }
     if (location && location !== 'all') cars = cars.filter(c => c.location === location);
     if (q) {
       cars = cars.filter(c => [c.stock_number, c.make, c.model, c.trim, c.title, c.vin,
@@ -137,9 +310,13 @@ export default async function handler(req, res) {
       year_asc: (a, b) => (a.year ?? 9999) - (b.year ?? 9999),
       miles_asc: (a, b) => (a.mileage ?? 1e12) - (b.mileage ?? 1e12),
       miles_desc: (a, b) => (b.mileage ?? -1) - (a.mileage ?? -1),
+      days_desc: (a, b) => (daysOnLot(b) ?? -1) - (daysOnLot(a) ?? -1),
     }[sort];
     if (by) cars = [...cars].sort(by);
-    return res.status(200).json({ cars, counts });
+    return res.status(200).json({
+      cars: cars.map(c => ({ ...c, ...staleInfo(c) })),
+      counts,
+    });
   }
 
   if (!['POST', 'PUT', 'PATCH'].includes(req.method)) {
@@ -148,6 +325,30 @@ export default async function handler(req, res) {
   if (!csrfOk(req)) return res.status(403).json({ error: 'Bad request.' });
   const body = readBody(req);
   const now = new Date().toISOString();
+
+  // ---- AI description draft (never saves anything by itself) ----
+  if (req.method === 'POST' && body.action === 'ai_description') {
+    if (!aiRateOk(user.id)) {
+      return res.status(429).json({
+        error: 'That is a lot of description requests in an hour. Wait a bit, or write this one by hand.',
+      });
+    }
+    const car = sanitizeCar(body.car || {});
+    if (!car.make && !car.model && !car.year) {
+      return res.status(400).json({
+        error: 'Fill in at least the year, make, or model first — the writer needs something to work with.',
+      });
+    }
+    const ai = await aiDescription(car);
+    if (ai) {
+      return res.status(200).json({
+        description: ai.text, source: 'ai', latency_ms: ai.latency_ms,
+      });
+    }
+    return res.status(200).json({
+      description: templateDescription(car), source: 'template', latency_ms: null,
+    });
+  }
 
   // ---- Create ----
   if (req.method === 'POST' && !body.action) {
@@ -212,6 +413,8 @@ export default async function handler(req, res) {
   } else if (action === 'publish') {
     patch = { status: 'available', deleted_at: null, prev_status: null,
       offer_type: existing.offer_type === 'Sold' ? null : existing.offer_type };
+    // Relisting a sold car starts its on-the-lot clock over.
+    if (existing.status === 'sold') patch.first_seen_at = now;
   } else if (action === 'draft') {
     patch = { status: 'draft' };
   } else if (action === 'trash') {

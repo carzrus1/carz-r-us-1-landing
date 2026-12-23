@@ -48,7 +48,7 @@ function banner(message, kind = 'ok') {
 }
 
 function show(view) {
-  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'leadsView', 'leadDetailView', 'pagesView', 'blogView', 'contentEditView', 'usersView']) {
+  for (const id of ['loginView', 'setupView', 'passwordView', 'carsView', 'editView', 'leadsView', 'leadDetailView', 'demandView', 'pagesView', 'blogView', 'contentEditView', 'usersView']) {
     $(id).hidden = id !== view;
   }
   document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
@@ -145,6 +145,7 @@ document.querySelectorAll('#mainNav .nav-btn[data-view]').forEach(btn => {
     const view = btn.dataset.view;
     if (view === 'cars') { show('carsView'); loadCars(); refreshLeadBadge(); }
     if (view === 'leads') { show('leadsView'); loadLeads(); }
+    if (view === 'demand') { show('demandView'); loadDemand(); }
     if (view === 'users') { show('usersView'); loadUsers(); }
     if (view === 'pages') { show('pagesView'); loadContent(); }
     if (view === 'blog') { show('blogView'); loadContent(); }
@@ -182,9 +183,11 @@ function renderCounts(c) {
     ['trashed', c.trashed, 'Trash'],
     ['armington', c.armington, 'Armington lot'],
     ['heyworth', c.heyworth, 'Heyworth lot'],
+    ['stale60', c.stale60 || 0, 'On lot 60+ days'],
+    ['stale90', c.stale90 || 0, 'On lot 90+ days'],
   ];
   $('counts').innerHTML = cards.map(([key, n, label]) =>
-    `<button type="button" class="count-card" data-count="${key}"><strong>${n}</strong><span>${label}</span></button>`
+    `<button type="button" class="count-card${key.startsWith('stale') && n > 0 ? ' stale-card' : ''}" data-count="${key}"><strong>${n}</strong><span>${label}</span></button>`
   ).join('');
   document.querySelectorAll('[data-count]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -195,6 +198,7 @@ function renderCounts(c) {
       } else {
         $('statusFilter').value = key;
         $('locationFilter').value = 'all';
+        if (key.startsWith('stale')) $('sortSelect').value = 'days_desc';
       }
       loadCars();
     });
@@ -229,8 +233,10 @@ function renderCars(cars) {
       <td class="stock-cell">${esc(v.stock_number || '—')}</td>
       <td><div class="car-name">${esc(titleOf(v))}${v.featured ? ' ★' : ''}</div>
           <div class="car-sub">${esc([v.body_type, v.color, v.transmission].filter(Boolean).join(' · '))}
-          <span class="pill ${v.managed_in_backoffice ? 'managed' : 'synced'}">${v.managed_in_backoffice ? 'Back office' : 'Synced'}</span></div></td>
-      <td class="price-cell">${money(v.price)}</td>
+          <span class="pill ${v.managed_in_backoffice ? 'managed' : 'synced'}">${v.managed_in_backoffice ? 'Back office' : 'Synced'}</span>
+          ${v.stale_level ? `<span class="pill ${v.stale_level}">On lot ${v.days_on_lot} days</span>` : ''}</div></td>
+      <td class="price-cell">${money(v.price)}
+          ${v.stale_suggestion ? `<div class="stale-suggestion">${esc(v.stale_suggestion)}</div>` : ''}</td>
       <td>${v.mileage != null ? Number(v.mileage).toLocaleString('en-US') : '—'}</td>
       <td>${v.location === 'heyworth' ? 'Heyworth' : 'Armington'}</td>
       <td><span class="pill ${status}">${statusLabel(status)}</span></td>
@@ -343,6 +349,10 @@ function buildForm(car) {
         </label>`;
       }).join('')}
     </div></fieldset>`).join('') + `
+    <div class="ai-row">
+      <button class="btn dark" type="button" id="aiDescBtn">✨ Write Description with AI</button>
+      <span class="ai-status" id="aiDescStatus" role="status">Drafts the Description from the specs above. You review and edit it before saving — nothing publishes on its own. AI can take up to a minute; if it is slow, a ready-made draft appears instead.</span>
+    </div>
     <div class="vin-row">
       <button class="btn dark" type="button" id="decodeVinBtn">Decode VIN &amp; Fill Empty Fields</button>
       <span class="vin-status" id="vinStatus" role="status">Enter a VIN above, then decode to fill year, make, model and specs. Fields you already filled are left alone.</span>
@@ -355,6 +365,49 @@ function buildForm(car) {
     <p class="form-error" id="carError" role="alert"></p>`;
   $('cancelEdit').addEventListener('click', () => { show('carsView'); loadCars(); });
   $('decodeVinBtn').addEventListener('click', decodeVinIntoForm);
+  $('aiDescBtn').addEventListener('click', writeAiDescription);
+}
+
+
+async function writeAiDescription() {
+  const form = $('carForm');
+  const status = $('aiDescStatus');
+  const btn = $('aiDescBtn');
+  const descEl = form.elements.description;
+  if (descEl.value.trim() &&
+      !confirm('Replace the current description with a new AI draft? Your current text will be lost unless you copy it first.')) {
+    return;
+  }
+  const car = {};
+  for (const group of FIELDS) {
+    for (const [name, , type] of group.fields) {
+      const el = form.elements[name];
+      if (el) car[name] = type === 'checkbox' ? el.checked : el.value;
+    }
+  }
+  btn.disabled = true;
+  const started = Date.now();
+  const tick = () => {
+    const secs = Math.round((Date.now() - started) / 1000);
+    status.textContent = `Writing… (${secs}s) AI can take up to a minute on the free tier. You can keep filling in other fields.`;
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  try {
+    const result = await api('/api/admin/cars', {
+      method: 'POST', body: { action: 'ai_description', car },
+    });
+    descEl.value = result.description;
+    descEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    status.textContent = result.source === 'ai'
+      ? 'AI draft is in the Description box. Read it over, fix anything, then Save.'
+      : 'AI was slow or unavailable, so a ready-made draft from the specs is in the Description box. Edit it, then Save.';
+  } catch (err) {
+    status.textContent = err.message || 'Could not write a description. Try again.';
+  } finally {
+    clearInterval(timer);
+    btn.disabled = false;
+  }
 }
 
 async function decodeVinIntoForm() {
@@ -628,6 +681,7 @@ async function loadLeads() {
     status: $('leadStatusFilter').value,
     source: $('leadSourceFilter').value,
     q: $('leadSearch').value.trim(),
+    sort: $('leadSort').value,
   });
   document.querySelectorAll('#leadTabs button').forEach(btn =>
     btn.classList.toggle('active', btn.dataset.leadView === leadView));
@@ -637,7 +691,8 @@ async function loadLeads() {
     leadStaff = staff || [];
     $('leadsSummary').textContent =
       `${counts.unread} unread · ${counts.new_today} new today · ` +
-      `${counts.mine} assigned to you · ${counts.unassigned} unassigned · ${counts.total} total. ` +
+      `${counts.mine} assigned to you · ${counts.unassigned} unassigned · ` +
+      `${counts.hot || 0} 🔥 hot · ${counts.total} total. ` +
       'New website messages also email Cevat every 30 minutes.';
     renderLeads(leads);
     refreshLeadBadge();
@@ -653,7 +708,7 @@ function renderLeads(leads) {
     const snippet = String(l.message || '').replace(/\s+/g, ' ').slice(0, 110);
     return `<tr class="${unread ? 'unread' : ''}">
       <td>${unread ? '<span class="unread-dot" title="Unread"></span>' : ''}${esc(fmtWhen(l.created_at))}</td>
-      <td><div class="lead-name">${esc(l.name || 'No name')}</div>
+      <td><div class="lead-name">${l.is_hot ? '<span class="pill hot">🔥 Hot</span> ' : ''}${esc(l.name || 'No name')}</div>
           <div class="lead-sub">${esc(l.phone || '')}${l.email ? ' · ' + esc(l.email) : ''}</div></td>
       <td><span class="pill lead-source">${esc(leadSourceLabel(l.source))}</span></td>
       <td class="lead-snippet">${esc(snippet)}${l.note_count ? ` <span class="lead-sub">(${l.note_count} note${l.note_count === 1 ? '' : 's'})</span>` : ''}</td>
@@ -674,7 +729,7 @@ $('leadSearch').addEventListener('input', () => {
   clearTimeout(leadSearchTimer);
   leadSearchTimer = setTimeout(loadLeads, 300);
 });
-for (const id of ['leadStatusFilter', 'leadSourceFilter']) {
+for (const id of ['leadStatusFilter', 'leadSourceFilter', 'leadSort']) {
   $(id).addEventListener('change', loadLeads);
 }
 $('leadsBody').addEventListener('click', e => {
@@ -703,6 +758,7 @@ function renderLeadDetail(lead, notes) {
   $('leadDetail').innerHTML = `
     <div class="lead-meta">
       <span class="pill lead-source">${esc(leadSourceLabel(lead.source))}</span>
+      ${lead.is_hot ? '<span class="pill hot">🔥 Hot</span>' : ''}
       <span class="pill lead-${esc(lead.status)}">${esc(leadStatusLabel(lead.status))}</span>
       <span class="lead-sub">Received ${esc(fmtWhen(lead.created_at))}` +
       (lead.read_by_name ? ` · read by ${esc(lead.read_by_name)}` : '') + `</span>
@@ -711,7 +767,10 @@ function renderLeadDetail(lead, notes) {
       ${lead.phone ? `📞 <a href="tel:${esc(phoneDigits)}">${esc(lead.phone)}</a>` : 'No phone given'}
       ${lead.email ? ` &nbsp;·&nbsp; ✉️ <a href="mailto:${esc(lead.email)}">${esc(lead.email)}</a>` : ''}
     </p>
-    <div class="lead-message">${esc(lead.message || '(no message)')}</div>`;
+    <div class="lead-message">${esc(lead.message || '(no message)')}</div>
+    ${lead.is_hot ? `<div class="hot-reasons"><strong>🔥 Hot lead</strong> (score ${lead.hot_score ?? '—'}) — call this one first.` +
+      ((lead.hot_reasons || []).length
+        ? `<br>Why: ${esc(lead.hot_reasons.join(' · '))}` : '') + '</div>' : ''}`;
   $('leadAssign').innerHTML =
     '<option value="">Unassigned</option>' +
     leadStaff.map(s =>
@@ -791,6 +850,33 @@ $('noteForm').addEventListener('submit', async e => {
   }
 });
 
+
+
+// ---------- Parts demand (no-match searches) ----------
+async function loadDemand() {
+  try {
+    const { demand } = await api('/api/admin/cars?demand=1');
+    $('demandSummary').textContent =
+      `${demand.total_7d} no-match search${demand.total_7d === 1 ? '' : 'es'} in the last 7 days · ` +
+      `${demand.total_30d} in the last 30 days. Repeated searches for the same part ` +
+      'within an hour count once.';
+    $('demandEmpty').hidden = demand.total_30d > 0;
+    const row = r => `<tr>
+      <td class="car-name">${esc(r.query)}</td>
+      <td><strong>${r.count}</strong></td>
+      <td>${esc(fmtWhen(r.last_at))}</td>
+    </tr>`;
+    $('demandTop30').innerHTML = demand.top_30d.map(row).join('');
+    $('demandTop7').innerHTML = demand.top_7d.map(row).join('') ||
+      '<tr><td colspan="3" class="sub">Nothing in the last 7 days.</td></tr>';
+    $('demandRecent').innerHTML = demand.recent.map(r => `<tr>
+      <td>${esc(fmtWhen(r.created_at))}</td>
+      <td class="car-name">${esc(r.query)}</td>
+    </tr>`).join('');
+  } catch (err) {
+    if (me) banner(err.message, 'err');
+  }
+}
 
 // ---------- Pages + Blog CMS ----------
 const PAGE_WHERE = {

@@ -116,3 +116,32 @@
   model names, other models go as typed/decoded (non-interchange
   results). Unmapped parts fall back to the Car-Part.com homepage.
   Our own inventory results stay primary.
+
+## Automation batch 1 (2026-12-23)
+- AI description writer: "Write Description with AI" in the car form
+  (POST /api/admin/cars {action:'ai_description'} — no new function, the
+  Hobby 12-function ceiling is reached). Gemini free tier
+  (gemini-flash-latest, 45s timeout, function maxDuration 60) drafts from
+  the car's specs in the shop's voice, facts only; any timeout/error/
+  quota falls back instantly to a template draft built from the same
+  specs, so staff always get usable text. Draft lands in the form for
+  staff review — never auto-saved or auto-published; replacing existing
+  text asks first. Soft per-instance rate limit (20/hour/user).
+- No-match demand log: zero-result parts searches log query words only
+  (parts_demand_log; no IP/PII, same query deduped for 1 hour, guarded
+  so logging can never break search) and show in the back-office
+  "Parts Demand" tab (all roles): top searched-not-stocked last 7/30
+  days + recent list. Served from GET /api/admin/cars?demand=1.
+- Stale cars: vehicles.first_seen_at (backfilled from created_at, so
+  synced cars count from the first sync 2026-12-22 and true lot age is
+  understated until time passes; the daily sync never overwrites it;
+  relisting a sold car resets it). Dashboard cards + status filter for
+  60+/90+ days, days-on-lot badge, longest-first sort, and a
+  suggestion-only price-drop/feature nudge. Nothing auto-changes.
+- Hot leads: scoreLead() in api/_lib/leadscore.js scores at insert
+  (api/order.js) into leads.hot_score/is_hot/hot_reasons (threshold 6:
+  parts-order +2, stock # +3, urgency/cash words +3, vehicle year +2,
+  price ask +1, detail +1/+2, phone +1, email +1); older rows backfill
+  on inbox read. Leads UI: 🔥 Hot badge, Hot tab, hot-first sort,
+  reasons in detail. The 30-minute email-alert check is unaffected and
+  can read is_hot/hot_reasons when it emails a lead.

@@ -150,3 +150,14 @@ legend{font-weight:900;font-size:1.1rem;padding:0 8px}
 
 .vin-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}
 .vin-status{color:var(--muted);max-width:60ch}
+
+/* Automation batch 1: stale cars, hot leads, AI writer */
+.pill.stale60{background:#fff3d6;color:#8a6410}
+.pill.stale90{background:#fdecec;color:var(--red-dark)}
+.pill.hot{background:#c2410c;color:#fff}
+.count-card.stale-card{border-color:#e5c07b}
+.stale-suggestion{color:#8a6410;font-size:.85rem;font-weight:700;margin-top:4px;max-width:260px}
+.ai-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.ai-status{color:var(--muted);font-weight:600}
+.hot-reasons{margin:10px 0;padding:12px 16px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px}
+.hot-reasons strong{color:#c2410c}

@@ -12,12 +12,14 @@
 import {
   db, requireAuth, readBody, csrfOk, cleanText, USER_FIELDS,
 } from '../_lib/admin.js';
+import { scoreLead } from '../_lib/leadscore.js';
 
 const STATUSES = ['new', 'working', 'contacted', 'waiting', 'closed'];
 const SOURCES = ['parts-order', 'contact', 'careers', 'website'];
 const LEAD_FIELDS = [
   'id', 'name', 'phone', 'email', 'message', 'source', 'status',
   'read_at', 'read_by', 'assigned_to', 'assigned_at',
+  'hot_score', 'is_hot', 'hot_reasons',
   'created_at', 'updated_at',
 ].join(',');
 
@@ -95,12 +97,28 @@ export default async function handler(req, res) {
     if (!ok || !Array.isArray(data)) {
       return res.status(502).json({ error: 'Could not load leads. Try again.' });
     }
+    // Backfill hot scores for leads that arrived before scoring existed
+    // (hot_score null). Persisted so the inbox and email alerts agree.
+    for (const lead of data) {
+      if (lead.hot_score == null) {
+        const hot = scoreLead(lead);
+        lead.hot_score = hot.score;
+        lead.is_hot = hot.is_hot;
+        lead.hot_reasons = hot.reasons;
+        db(`leads?id=eq.${lead.id}`, {
+          method: 'PATCH',
+          body: { hot_score: hot.score, is_hot: hot.is_hot, hot_reasons: hot.reasons },
+        }).catch(() => {});
+      }
+    }
     const today = chicagoDate(new Date());
     const counts = {
       unread: data.filter(l => !l.read_at).length,
       new_today: data.filter(l => chicagoDate(new Date(l.created_at)) === today).length,
       mine: data.filter(l => l.assigned_to === user.id && l.status !== 'closed').length,
       unassigned: data.filter(l => !l.assigned_to && l.status !== 'closed').length,
+      hot: data.filter(l => l.is_hot && l.status !== 'closed').length,
+      hot_unread: data.filter(l => l.is_hot && !l.read_at).length,
       total: data.length,
     };
     if (req.query && req.query.counts) {
@@ -118,6 +136,7 @@ export default async function handler(req, res) {
     if (view === 'unread') leads = leads.filter(l => !l.read_at);
     else if (view === 'mine') leads = leads.filter(l => l.assigned_to === user.id);
     else if (view === 'unassigned') leads = leads.filter(l => !l.assigned_to);
+    else if (view === 'hot') leads = leads.filter(l => l.is_hot);
     const status = req.query && req.query.status;
     if (status && status !== 'all' && STATUSES.includes(status)) {
       leads = leads.filter(l => l.status === status);
@@ -130,6 +149,12 @@ export default async function handler(req, res) {
     if (q) {
       leads = leads.filter(l => [l.name, l.phone, l.email, l.message]
         .filter(Boolean).join(' ').toLowerCase().includes(q));
+    }
+    if ((req.query && req.query.sort) === 'hot') {
+      leads = [...leads].sort((a, b) =>
+        (b.is_hot - a.is_hot) ||
+        ((b.hot_score || 0) - (a.hot_score || 0)) ||
+        String(b.created_at).localeCompare(String(a.created_at)));
     }
     return res.status(200).json({
       leads: leads.map(l => decorate(l, staff, noteCounts)),

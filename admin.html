@@ -6,7 +6,7 @@
 <title>Back Office — Carz R Us 1</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/admin.css?v=4">
+<link rel="stylesheet" href="/assets/admin.css?v=5">
 </head>
 <body>
 <header class="admin-header">
@@ -17,6 +17,7 @@
       <button type="button" data-view="leads" class="nav-btn" id="leadsNav" hidden>Leads <span class="nav-badge" id="leadsBadge" hidden></span></button>
       <button type="button" data-view="pages" class="nav-btn" id="pagesNav" hidden>Pages</button>
       <button type="button" data-view="blog" class="nav-btn" id="blogNav" hidden>Blog</button>
+      <button type="button" data-view="demand" class="nav-btn" id="demandNav">Parts Demand</button>
       <button type="button" data-view="users" class="nav-btn" id="usersNav" hidden>Staff Accounts</button>
       <button type="button" data-view="password" class="nav-btn">My Password</button>
       <a class="nav-btn" href="/" target="_blank" rel="noopener">View Website</a>
@@ -99,6 +100,8 @@
         <option value="layaway">Layaway</option>
         <option value="pending">Pending</option>
         <option value="trashed">Trash</option>
+        <option value="stale60">On lot 60+ days</option>
+        <option value="stale90">On lot 90+ days</option>
       </select>
       <select id="locationFilter" aria-label="Location">
         <option value="all">Both lots</option>
@@ -113,6 +116,7 @@
         <option value="year_asc">Year: oldest first</option>
         <option value="miles_asc">Miles: low to high</option>
         <option value="miles_desc">Miles: high to low</option>
+        <option value="days_desc">Days on lot: longest first</option>
       </select>
       <button class="btn" type="button" id="addCarBtn">+ Add a Car</button>
     </div>
@@ -160,6 +164,7 @@
       <button type="button" data-lead-view="all">All</button>
       <button type="button" data-lead-view="mine">Assigned to Me</button>
       <button type="button" data-lead-view="unassigned">Unassigned</button>
+      <button type="button" data-lead-view="hot">🔥 Hot</button>
     </div>
     <div class="toolbar">
       <input type="search" id="leadSearch" placeholder="Search name, phone, email, message…">
@@ -176,6 +181,10 @@
         <option value="parts-order">Parts request</option>
         <option value="contact">Contact form</option>
         <option value="careers">Job application</option>
+      </select>
+      <select id="leadSort" aria-label="Lead sort">
+        <option value="">Newest first</option>
+        <option value="hot">🔥 Hot first</option>
       </select>
     </div>
     <div class="table-wrap">
@@ -229,6 +238,44 @@
         </label>
         <button class="btn" type="submit">Save Note</button>
       </form>
+    </div>
+  </section>
+
+  <!-- Parts demand: searches that found nothing -->
+  <section id="demandView" hidden>
+    <h1>Parts Demand — Searched, Not Stocked</h1>
+    <p class="sub">Every website parts search that found nothing in the yard is
+      logged here (search words only — no customer info). This is what people
+      want that we don't have: buying and pulling intelligence for the counter.</p>
+    <p class="sub" id="demandSummary">Loading…</p>
+    <div class="panel">
+      <h2>Most Wanted — Last 30 Days</h2>
+      <div class="table-wrap">
+        <table class="cars-table">
+          <thead><tr><th>Searched for</th><th>Times</th><th>Last searched</th></tr></thead>
+          <tbody id="demandTop30"></tbody>
+        </table>
+      </div>
+      <p class="sub" id="demandEmpty" hidden>No no-match searches logged yet.
+        When a customer searches for a part we don't stock, it will show up here.</p>
+    </div>
+    <div class="panel">
+      <h2>Most Wanted — Last 7 Days</h2>
+      <div class="table-wrap">
+        <table class="cars-table">
+          <thead><tr><th>Searched for</th><th>Times</th><th>Last searched</th></tr></thead>
+          <tbody id="demandTop7"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Recent No-Match Searches</h2>
+      <div class="table-wrap">
+        <table class="cars-table">
+          <thead><tr><th>When</th><th>Searched for</th></tr></thead>
+          <tbody id="demandRecent"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -356,6 +403,6 @@
 <footer class="admin-footer wrap">
   Carz R Us 1 back office · Armington 309-392-2000 · Heyworth 309-557-0220
 </footer>
-<script src="/assets/admin.js?v=4"></script>
+<script src="/assets/admin.js?v=5"></script>
 </body>
 </html>

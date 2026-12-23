@@ -63,6 +63,33 @@ export default async function handler(req, res) {
     const PAGE = 60;
     const offset = Math.max(0, Math.min(Number(req.query.offset) || 0, parts.length));
     const page = parts.slice(offset, offset + PAGE);
+    if (total === 0 && offset === 0) {
+      // Demand log: what customers searched for that we don't stock.
+      // Query words only — no IP or customer info. Awaited with a short
+      // timeout and fully guarded so it can never slow or break search;
+      // the CDN cache above also keeps repeats from re-logging.
+      try {
+        const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const dup = await fetch(
+          `${url}/rest/v1/parts_demand_log?query=eq.${encodeURIComponent(q.slice(0, 200))}` +
+          `&created_at=gte.${since}&select=id&limit=1`,
+          { headers, signal: AbortSignal.timeout(2500) });
+        const dupRows = dup.ok ? await dup.json() : [];
+        if (!Array.isArray(dupRows) || dupRows.length === 0) {
+          await fetch(`${url}/rest/v1/parts_demand_log`, {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              query: q.slice(0, 200),
+              year: yearTok ? Number(yearTok) : null,
+              terms: words.join(' ').slice(0, 200) || null,
+              result_count: 0,
+            }),
+            signal: AbortSignal.timeout(2500),
+          });
+        }
+      } catch { /* demand logging is best-effort */ }
+    }
     res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
     return res.status(200).json({ parts: page, count: page.length, total, offset, hasMore: offset + PAGE < parts.length });
   } catch (err) {
