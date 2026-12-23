@@ -252,13 +252,13 @@ document.addEventListener('DOMContentLoaded', () => {
         'you will pick the exact version of the part there, then see listings from recyclers across the country. ' +
         'Or call us at 309-392-2000 and we will hunt it down for you.';
       const formEl = document.createElement('form');
-      formEl.method = 'POST';
+      formEl.method = 'GET';
       formEl.action = 'https://www.car-part.com/cgi-bin/search.cgi';
       formEl.target = '_blank';
       formEl.rel = 'noopener';
       const fields = {
         userDate: year || '', userModel: model || '', userPart: parsed.part,
-        userLocation: 'All Areas', userPreference: 'zip', userZip: '61721',
+        userLocation: 'All States', userPreference: 'zip', userZip: '61721', userPage: '1',
       };
       for (const [name, value] of Object.entries(fields)) {
         const hidden = document.createElement('input');

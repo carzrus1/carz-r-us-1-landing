@@ -105,8 +105,8 @@
   entries; reports which fields were filled.
 - After a parts search (including no matches), a Car-Part.com box
   offers to send the same year/model/part to Car-Part.com nationwide
-  yards via a POST replicating their homepage search form
-  (userDate/userModel/userPart/userLocation/userPreference/userZip,
+  yards via a GET replicating their homepage search form
+  (userDate/userModel/userPart/userLocation=All States/userPreference=zip/userZip/userPage=1,
   ZIP 61721, new tab). Customer lands on Car-Part's variant-confirm
   step, one click from results (direct-to-results links are impossible;
   they need session/interchange tokens). Part keywords map to
